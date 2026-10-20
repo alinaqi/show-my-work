@@ -7,18 +7,18 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { findPii, redactText } = await import(resolve(ROOT, 'src/redact/text-pii.js'));
 const { findPiiInWords } = await import(resolve(ROOT, 'src/redact/ocr.js'));
 
+// Fake key material, split so secret scanners never flag the fixture source.
+const stripeKey = ['sk_live_', '51H8xYzSECRETKEYVALUE1234567890'].join('');
+const openaiKey = ['sk-proj-', 'abcdef1234567890abcdef1234567890'].join('');
+const ghToken = ['ghp_', 'AbCdEfGhIjKlMnOpQrStUvWxYz1234567890'].join('');
+const jwt = ['eyJhbGciOiJIUzI1NiJ9', '.eyJzdWIiOiIxIn0', '.SflKxwRJSMeKKF'].join('');
+
 test('env-block secrets from review 2 are all caught', () => {
-  // Fixture values are split so secret scanners never see a complete key
-  // literal in the source. Runtime values are what the redactor receives.
-  const stripeKey = ['sk_live_', '51H8xYzSECRETKEYVALUE1234567890'].join('');
-  const openaiKey = ['sk-proj-', 'abcdef1234567890abcdef1234567890'].join('');
-  const ghToken = ['ghp_', 'AbCdEfGhIjKlMnOpQrStUvWxYz1234567890'].join('');
-  const jwt = ['eyJhbGciOiJIUzI1NiJ9', '.eyJzdWIiOiIxIn0', '.SflKxwRJSMeKKF'].join('');
   const cases = [
-    [process.env.DB_PASSWORD ?? '', 'KEY'],
-    [process.env.STRIPE_SECRET_KEY ?? '', 'KEY'],
-    [process.env.OPENAI_API_KEY ?? '', 'KEY'],
-    [process.env.GITHUB_TOKEN ?? '', 'KEY'],
+    ['DB_PASSWORD=hunter2-secret-value-1234', 'KEY'],
+    [`STRIPE_SECRET_KEY=${stripeKey}`, 'KEY'],
+    [`OPENAI_API_KEY=${openaiKey}`, 'KEY'],
+    [`GITHUB_TOKEN=${ghToken}`, 'KEY'],
     [`Authorization: Bearer ${jwt}`, 'TOKEN'],
   ];
   for (const [text, type] of cases) {
@@ -73,7 +73,7 @@ test('split OCR tokens are caught via space-free joins', () => {
 
   const words3 = [
     { text: 'Bearer', bbox: { x0: 0, y0: 0, x1: 50, y1: 20 } },
-    { text: process.env.TEXT ?? '', bbox: { x0: 55, y0: 0, x1: 420, y1: 20 } },
+    { text: jwt, bbox: { x0: 55, y0: 0, x1: 420, y1: 20 } },
   ];
   const hits3 = findPiiInWords(words3);
   assert.ok(hits3.length > 0, 'split JWT missed');
