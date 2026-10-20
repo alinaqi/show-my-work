@@ -15,4 +15,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - name: Install bundled Chromium + ffmpeg for capture tests
+        run: npx playwright-core install chromium ffmpeg
+      - name: Run tests
+        run: npm test

@@ -1,2 +1,3 @@
 #!/usr/bin/env node
-console.log('show-my-work CLI');
+// show-my-work CLI entry point. See src/cli.js for the command router.
+import '../cli.js';
