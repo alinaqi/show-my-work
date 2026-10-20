@@ -29,8 +29,49 @@ const binTarget = pkg.bin?.[binName] ?? null;
 describe('skill package: files exist and parse', () => {
   it('ships skill/SKILL.md as non-empty UTF-8 markdown', () => {
     const text = readNonEmpty(...SKILL_PATH);
-    expect(text.startsWith('# ')).toBe(true);
+    // Agent Skills spec (agentskills.io): YAML frontmatter, then markdown.
+    expect(text.startsWith('---\n')).toBe(true);
+    expect(text.split('---')[2].trim().startsWith('# ')).toBe(true);
     expect(text.length).toBeGreaterThan(500);
+  });
+
+  it('SKILL.md frontmatter follows the agentskills.io spec', () => {
+    const text = read(...SKILL_PATH);
+    const fm = text.split('---')[1] ?? '';
+    const name = /^name:\s*(.+)$/m.exec(fm)?.[1]?.trim();
+    expect(name).toBe('show-my-work'); // lowercase, hyphens, matches parent dir
+    expect(name.length).toBeLessThanOrEqual(64);
+    expect(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)).toBe(true);
+
+    const description = /^description:\s*(.+(?:\n(?!\w+:).+)*)$/m.exec(fm)?.[1]?.trim();
+    expect(description).toBeTruthy();
+    expect(description.length).toBeGreaterThanOrEqual(1);
+    expect(description.length).toBeLessThanOrEqual(1024);
+    // "what it does" and "when to use it" in the description
+    expect(description.toLowerCase()).toMatch(/use when|use the skill/i);
+
+    expect(/^license:/m.test(fm)).toBe(true);
+    expect(/^compatibility:/m.test(fm)).toBe(true);
+    expect(/^allowed-tools:/m.test(fm)).toBe(true);
+    expect(/^metadata:/m.test(fm)).toBe(true);
+  });
+
+  it('SKILL.md stays within the recommended 500-line budget', () => {
+    const lines = read(...SKILL_PATH).split('\n').length;
+    expect(lines).toBeLessThanOrEqual(500);
+  });
+
+  it('ships the spec-conventional reference file', () => {
+    const ref = readNonEmpty('skill', 'references', 'REFERENCE.md');
+    expect(ref).toContain('show-my-work');
+    for (const sub of ['doctor', 'screenshot', 'video', 'publish', 'serve']) {
+      expect(ref).toContain(`## \`${sub}\``);
+    }
+  });
+
+  it('ships the install helper script', () => {
+    const script = readNonEmpty('skill', 'scripts', 'install.mjs');
+    expect(script).toMatch(/npm.*install/);
   });
 
   it('ships skill/commands/smw.md as non-empty UTF-8 markdown', () => {

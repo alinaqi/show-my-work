@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "show-my-work",
+  "owner": {
+    "name": "alinaqi",
+    "url": "https://github.com/alinaqi"
+  },
+  "plugins": [
+    {
+      "name": "show-my-work",
+      "description": "Agentic visual proof: capture screenshots and videos, redact PII locally, publish links-only proof to GitHub.",
+      "version": "0.1.0",
+      "author": {
+        "name": "alinaqi",
+        "url": "https://github.com/alinaqi"
+      },
+      "source": "./",
+      "category": "development",
+      "skills": ["./skill"],
+      "strict": false
+    }
+  ]
+}

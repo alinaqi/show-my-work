@@ -37,13 +37,22 @@ npm link          # puts `show-my-work` (and `smw`) on your PATH
 show-my-work doctor
 ```
 
-Then register the skill with your agent:
+Then register it with your agent:
 
-- **Claude Code**: copy or symlink `skill/` to `~/.claude/skills/show-my-work/`
-- **Codex**: place `skill/` in your configured skills path
+- **Claude Code (plugin/mod)**: `claude plugin install alinaqi/show-my-work`
+  — adds the `/smw` slash command and the skill. Or from a local clone:
+  `claude plugin install .`
+- **Claude Code (skill only)**: copy or symlink `skill/` to
+  `~/.claude/skills/show-my-work/`
+- **Codex**: work in a clone (Codex reads `AGENTS.md` at the repo root
+  automatically); optionally symlink `skill/` into `~/.codex/skills/`
+- **Any agent**: point it at `AGENTS.md`, or just use the CLI directly
 
-The skill ships a `/smw` slash command (`skill/commands/smw.md`) that routes to
-the same binary.
+Full per-agent instructions: [docs/agent-setup.md](docs/agent-setup.md).
+The skill is spec-compliant with the [Agent Skills
+format](https://agentskills.io/specification) (frontmatter, `references/`,
+`scripts/`), and the plugin follows the official Claude Code plugin layout
+(`.claude-plugin/plugin.json` + `commands/`).
 
 ## Commands
 

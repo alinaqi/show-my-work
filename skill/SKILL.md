@@ -1,124 +1,113 @@
-# show-my-work
-
-Agentic visual-proof skill for Claude Code and Codex: turn a coding session into
-a shareable visual proof — **capture → redact → render → publish** — without ever
-leaking pixels, secrets or PII off the machine unasked.
-
-This directory is the skill package. The CLI it drives is installed from the
-repository root:
-
-```bash
-npm install        # from the repo root
-npm link           # puts `show-my-work` on your PATH
-show-my-work --help
-```
-
-The `show-my-work` binary is the single entry point for every stage below. If
-you prefer not to link, use `npx --no -p . show-my-work <command>` or
-`npm run smw -- <command>` from the repo root.
-
 ---
+name: show-my-work
+description: Capture screenshots and screen recordings of web pages or local apps, redact PII locally (emails, tokens, API keys, IPs, phone numbers), and publish shareable proof links to GitHub. Use when the user asks to show, prove, verify, or demo work visually, when attaching a screenshot or video as evidence, or when sharing UI progress in a PR or issue.
+license: MIT
+compatibility: Requires Node.js 18+ and a Chrome/Chromium browser. Optional: tesseract for OCR-based image redaction, gh CLI for GitHub publishing, OPENAI_API_KEY for AI-assisted steps.
+metadata:
+  author: alinaqi
+  version: "0.1.0"
+  repository: https://github.com/alinaqi/show-my-work
+allowed-tools: Bash(show-my-work:*) Bash(smw:*)
+---
+
+# show-my-work — agentic visual proof
+
+Turn the current session into shareable visual proof:
+**capture → redact → render → publish**, with privacy enforced by the
+runtime, not by politeness.
 
 ## Agent rules (non-negotiable)
 
-These two rules are enforced by the runtime, not by politeness. They are
-repeated in `skill/commands/smw.md` so they stay in front of the agent at
-execution time. `src/skill/manifest.js` carries them as machine-readable data.
+These rules are enforced by the CLI itself. Your job is to never route around
+them — no `curl` uploads, no inline base64, no pasting frames into chat.
 
-1. **Never send pixels off-machine without consent.** Screenshots, recordings,
-   window titles and the text inside them stay on this machine unless the user
-   explicitly opts in for that specific publish. Consent is per-process and
-   per-action: the AI client denies every outbound request until
-   `grantConsent()` runs, and consent given for one render is not consent for
-   the next. When in doubt, stop and ask.
+1. **Never send pixels off-machine without consent.** Captures, frames, window
+   titles and the text inside them stay on this machine unless the user has
+   explicitly consented to that specific publish. Consent is per-action and
+   expires with the process. If consent is missing, do not publish — ask.
+2. **Always redact before publish.** Every artifact must pass the redaction
+   stage before it can be published. No exceptions. If redaction fails, the
+   publish fails.
 
-2. **Always redact before publish.** Nothing leaves the machine — not a frame,
-   not a log line, not a caption — until it has passed the redaction stage.
-   Deterministic redaction runs first (keys, tokens, emails, IPs and phone
-   numbers are replaced with typed placeholders such as `[REDACTED:EMAIL]`);
-   anything the detector cannot classify must be treated as sensitive. If
-   redaction fails, publish fails. Publishing an unredacted asset is a bug,
-   not a shortcut.
+## Quick start
 
-Additional standing rules:
+```bash
+show-my-work doctor                                # run this FIRST; verifies browser/OCR/gh
+show-my-work screenshot --url <url> [--out <dir>]  # capture + redact + report, local only
+show-my-work publish --dir <dir> --base-url <https-url> \
+                      [--repo owner/repo --issue N] # build proof markdown; optionally post to GitHub
+```
 
-- Sharing is **opt-in**: every `publish` target must be named explicitly on the
-  command line. There is no default upload destination.
-- Redaction is **reviewable**: the pipeline keeps a local report of what was
-  masked so the user can audit it before anything is published.
-- The API key never appears in logs, error messages or serialized output —
-  the AI client masks the active credential itself before any custom redaction.
+If `show-my-work` is not on PATH, from the repo root run:
+`npm install && npm link`, or invoke `npx --no -p . show-my-work <command>`.
 
----
+## Workflow
 
-## Commands
+1. **Verify the environment**: `show-my-work doctor`. If it reports anything
+   missing (browser, tesseract, gh), tell the user what is absent and what
+   still works before continuing.
+2. **Capture**: `show-my-work screenshot --url <url>`. Only `http(s)` URLs and
+   existing local file paths are accepted. PII is redacted locally before the
+   report is written; raw captures are deleted unless `--keep-raw` is passed.
+   Artifacts stay local — nothing is uploaded.
+3. **Review**: show the user the report (`show-my-work serve --dir <dir>`, or
+   open the generated `index.html`) and the redaction manifest — what was
+   masked and where. Let the user confirm before any publish.
+4. **Publish (only on explicit request)**:
+   `show-my-work publish --dir <dir> --base-url <https-url>` builds a
+   links-only proof body; add `--repo owner/name --issue N` to post it to a
+   GitHub issue/PR. If the command fails with a consent or acknowledgement
+   error, surface the question to the user — never retry in a loop.
+5. **Video**: `show-my-work video --url <url> --duration-ms N`. Videos cannot
+   be redacted frame-by-frame: publishing one requires the explicit
+   `--ack-unredacted-video` acknowledgement after manual review.
 
-Slash command for Claude Code / Codex: `/smw` — defined in
-[`skill/commands/smw.md`](commands/smw.md).
+## Common cases
 
-| Command | What it does |
-| --- | --- |
-| `show-my-work doctor` | Verifies install, browser, OCR and `gh` availability. Run this first. |
-| `show-my-work screenshot --url <url>` | Captures a page, redacts PII locally (OCR + opaque overlay), writes the report. Local only. |
-| `show-my-work video --url <url>` | Records a page as WebM. Videos are not auto-redacted; publishing one requires `--ack-unredacted-video`. |
-| `show-my-work publish --dir <dir> --base-url <https-url>` | Builds the markdown proof body (links only) and posts it to GitHub when `--repo owner/name --issue N` is given. |
-| `show-my-work serve --dir <dir>` | Serves the artifacts directory on `127.0.0.1` for local review. |
+| The user says | You run |
+|---|---|
+| "show me what the page looks like" | `show-my-work screenshot --url <url>` then `serve` |
+| "prove it works" / "screenshot as evidence" | screenshot, then show the redaction manifest |
+| "post the proof to the PR" | `publish --dir … --base-url … --repo O/R --issue N` (ask for consent if not given) |
+| "record a video of the flow" | `video --url … --duration-ms …`; warn that videos are not auto-redacted |
+| "is it installed correctly?" | `doctor` and report each line |
 
-The `/smw` slash command is a thin wrapper over the same `show-my-work` binary;
-it routes its argument to the matching subcommand, so
-`/smw screenshot --url http://localhost:3000` runs
-`show-my-work screenshot --url http://localhost:3000`.
+## Edge cases
 
----
+- **`doctor` reports browser MISSING**: no Chrome/Chromium found. Ask the user
+  to install Chrome or set `SHOW_MY_WORK_CHROME_PATH`. Do not fall back to
+  curl-scraping the page as "proof".
+- **`doctor` reports tesseract unavailable**: OCR redaction is disabled; the
+  deterministic text redaction still works on text layers, but say so.
+- **Publish without `--base-url` fails**: publish needs artifacts to be
+  hosted somewhere reachable; ask the user for the base URL of the host.
+- **Consent errors from the CLI**: they are questions to the user, not
+  failures to retry. Stop and ask.
+- **`--keep-raw`**: keeps the unredacted original on disk. Never enable it
+  silently; only when the user asks.
 
 ## Environment setup
 
-The visual proof pipeline is fully local; only the optional AI-assisted steps
-(redaction review, captioning) call a model, and they only run when a key is
-configured **and** consent is granted. Copy the example file and fill in what
-you need:
+Optional — every command except AI-assisted steps works offline with no key:
 
-```bash
-cp .env.example .env
+```sh
+# .env or shell profile; all optional
+export OPENAI_API_KEY=sk-...        # AI-assisted steps only (consent-gated)
+export OPENAI_BASE_URL=             # default: https://api.openai.com/v1
+export SMW_MODEL=gpt-6              # default: gpt-6
+export SMW_OUTPUT_DIR=.show-my-work # default: .show-my-work
 ```
 
-```dotenv
-# AI captioning / redaction review (optional — everything else works without it)
-OPENAI_API_KEY=sk-your-key-here
+See the repo's `.env.example` for the full list.
 
-# OpenAI-compatible endpoint override (self-hosted gateways, proxies, etc.)
-# Default: https://api.openai.com/v1
-OPENAI_BASE_URL=https://api.openai.com/v1
+## Commands
 
-# Model id for the AI steps. Default: gpt-6
-SMW_MODEL=gpt-6
+The skill ships a Claude Code slash command: `skill/commands/smw.md` (`/smw`).
+Every stage is also a direct CLI subcommand (screenshot, video, publish,
+serve, doctor) — see [references/REFERENCE.md](references/REFERENCE.md).
 
-# Where capture artifacts are written. Default: .show-my-work
-SMW_OUTPUT_DIR=.show-my-work
-```
+## Reference
 
-Notes:
-
-- `OPENAI_API_KEY` is read by the AI client; the base URL, model and output
-  directory fall back to the defaults shown above when unset.
-- `.env` is gitignored — never commit a real key. `.env.example` documents the
-  variables without values.
-- No key, no problem: capture, redact, render and publish all work offline.
-- Run `show-my-work doctor` after setup to confirm the environment resolves.
-
-## Installing for Claude Code / Codex
-
-1. From the repository root: `npm install && npm link` — this installs the
-   `show-my-work` bin.
-2. Copy or symlink this `skill/` directory into your agent's skills folder
-   (for Claude Code: `~/.claude/skills/show-my-work`, for Codex: the
-   configured skills path).
-3. Restart the agent and run `/smw doctor` (or `show-my-work doctor`) to verify
-   the bin resolves and the env is configured.
-
-## Layout
-
-- `skill/SKILL.md` — this file: rules, command reference, env setup.
-- `skill/commands/smw.md` — the `/smw` slash command definition.
-- `src/skill/manifest.js` — machine-readable manifest (files, commands, rules,
-  env vars) used by tooling and tests.
+- Full CLI reference and flags: [references/REFERENCE.md](references/REFERENCE.md)
+- Slash command for Claude Code: [commands/smw.md](commands/smw.md)
+- Repo docs: [README](../../README.md) · [usage](../../docs/usage.md)

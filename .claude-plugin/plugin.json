@@ -1,0 +1,13 @@
+{
+  "name": "show-my-work",
+  "description": "Agentic visual proof: capture screenshots and videos, redact PII locally, publish links-only proof to GitHub.",
+  "version": "0.1.0",
+  "author": {
+    "name": "alinaqi",
+    "url": "https://github.com/alinaqi"
+  },
+  "homepage": "https://github.com/alinaqi/show-my-work",
+  "repository": "https://github.com/alinaqi/show-my-work",
+  "license": "MIT",
+  "keywords": ["proof", "screenshot", "video", "redaction", "pii", "evidence", "visual"]
+}
