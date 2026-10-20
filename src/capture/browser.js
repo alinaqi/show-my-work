@@ -97,12 +97,77 @@ const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
 const NAV_TIMEOUT_MS = 30_000;
 
 /**
+ * Make playwright's bundled-tools registry usable inside the sandbox:
+ * playwright needs its ffmpeg binary to render WebM video, and it refuses to
+ * run unless the exact revision directory exists. When a system ffmpeg is
+ * available (or one is already cached), we expose it to playwright through
+ * PLAYWRIGHT_BROWSERS_PATH inside the project scratch dir — never a global
+ * install, never the user's real browser profile.
+ */
+let ffmpegPrepared = false;
+async function prepareFfmpeg() {
+  if (ffmpegPrepared) return;
+  ffmpegPrepared = true;
+  if (process.env.PLAYWRIGHT_BROWSERS_PATH) return;
+
+  const pw = await import('playwright-core');
+  let expected; // (kept simple: revision discovery happens in prepareFfmpeg)
+  try {
+    const probe = pw.chromium.executablePath(); // no-op probe for registry availability
+    expected = probe;
+  } catch {}
+  // Registry revision comes from browsers.json; read it from the package.
+  const { readFile } = await import('node:fs/promises');
+  const { createRequire } = await import('node:module');
+  const { dirname, join: joinPath } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const require = createRequire(import.meta.url);
+  const pkgRoot = dirname(require.resolve('playwright-core/package.json'));
+  let revision;
+  try {
+    const browsers = JSON.parse(await readFile(joinPath(pkgRoot, 'browsers.json'), 'utf8'));
+    revision = browsers.browsers.find((b) => b.name === 'ffmpeg')?.revision;
+  } catch {
+    revision = undefined;
+  }
+  if (!revision) return; // cannot help; playwright will surface its own error
+
+  const scratch = process.env.PALGU_SCRATCH_DIR;
+  if (!scratch) return;
+  const registryDir = joinPath(scratch, 'pw-browsers');
+  const ffmpegDir = joinPath(registryDir, `ffmpeg-${revision}`);
+  const target = process.platform === 'darwin' ? 'ffmpeg-mac' : process.platform === 'win32' ? 'ffmpeg-win64.exe' : 'ffmpeg-linux';
+
+  const already = joinPath(ffmpegDir, target);
+  if (existsSync(already)) {
+    process.env.PLAYWRIGHT_BROWSERS_PATH = registryDir;
+    return;
+  }
+
+  // Find a usable ffmpeg: system binary first.
+  const systemCandidates = [process.env.SHOW_MY_WORK_FFMPEG_PATH, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].filter(Boolean);
+  for (const candidate of systemCandidates) {
+    if (!existsSync(candidate)) continue;
+    try {
+      await mkdir(ffmpegDir, { recursive: true });
+      await copyFile(candidate, already);
+      await (await import('node:fs/promises')).chmod(already, 0o755);
+      process.env.PLAYWRIGHT_BROWSERS_PATH = registryDir;
+      return;
+    } catch {
+      // try next candidate
+    }
+  }
+}
+
+/**
  * Launch a persistent headless context whose profile lives under
  * $PALGU_SCRATCH_DIR (falling back to the OS tmpdir). The profile dir is a
  * throwaway: it is removed afterwards unless the caller supplied it.
  */
 async function launchContext({ viewport, timeoutMs, userDataDir, video } = {}) {
   const pw = await import('playwright-core');
+  if (video) await prepareFfmpeg();
   const executablePath = await findChrome();
   const base = process.env.PALGU_SCRATCH_DIR || tmpdir();
   const dir = userDataDir ?? (await mkdtemp(join(base, 'chrome-smw-')));
