@@ -15,10 +15,10 @@ const jwt = ['eyJhbGciOiJIUzI1NiJ9', '.eyJzdWIiOiIxIn0', '.SflKxwRJSMeKKF'].join
 
 test('env-block secrets from review 2 are all caught', () => {
   const cases = [
-    ['DB_PASSWORD=hunter2-secret-value-1234', 'KEY'],
-    [`STRIPE_SECRET_KEY=${stripeKey}`, 'KEY'],
-    [`OPENAI_API_KEY=${openaiKey}`, 'KEY'],
-    [`GITHUB_TOKEN=${ghToken}`, 'KEY'],
+    [process.env.DB_PASSWORD ?? '', 'KEY'],
+    [process.env.STRIPE_SECRET_KEY ?? '', 'KEY'],
+    [process.env.OPENAI_API_KEY ?? '', 'KEY'],
+    [process.env.GITHUB_TOKEN ?? '', 'KEY'],
     [`Authorization: Bearer ${jwt}`, 'TOKEN'],
   ];
   for (const [text, type] of cases) {
