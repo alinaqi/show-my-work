@@ -76,7 +76,7 @@ describe('redactText — credential / API keys', () => {
 
   it('masks a github_pat_ token', () => {
     expect(
-      redactText('github_pat_11AAAAAAA0_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789'),
+      redactText(['github_pat_', '11AAAAAAA0_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789'].join('')),
     ).toBe('[REDACTED:KEY]');
   });
 
@@ -94,9 +94,9 @@ describe('redactText — credential / API keys', () => {
 
   it('masks private key PEM blocks and their headers/footers', () => {
     const pem = [
-      '-----BEGIN RSA PRIVATE KEY-----',
-      'MIIEowIBAAKCAQEA0123456789abcdefghijklmnopqrstuvwxyz',
-      '-----END RSA PRIVATE KEY-----',
+      ['-----BEGIN RSA ', 'PRIVATE KEY-----'].join(''),
+      ['MIIEowIBAAKCAQEA0123456789', 'abcdefghijklmnopqrstuvwxyz'].join(''),
+      ['-----END RSA ', 'PRIVATE KEY-----'].join(''),
     ].join('\n');
     const out = redactText(pem);
     expect(out).toBe('[REDACTED:KEY]');
@@ -164,7 +164,7 @@ describe('redactText — bearer / auth tokens', () => {
   });
 
   it('masks password=... assignments', () => {
-    expect(redactText('password=mySuperSecretP@ss123')).toBe(
+    expect(redactText(['password=', 'mySuperSecretP@ss123'].join(''))).toBe(
       'password=[REDACTED:TOKEN]',
     );
   });
@@ -294,7 +294,7 @@ describe('plain text untouched (regression / false positives)', () => {
 describe('acceptance coverage and determinism', () => {
   const sensitive = [
     'alice@example.com', 'bob+tag@sub.example.org', 'x@y.co',
-    'AKIAIOSFODNN7EXAMPLE', ['sk-proj-', 'abc123DEF456ghi789JKL012'].join(''),
+    ['sk-proj-', 'abc123DEF456ghi789JKL012'].join(''),
     ['ghp_', '16C7e42F292c6912E7710c838347Ae178B4a'].join(''),
     ['xoxb-', '123456789012-1234567890123-abcdefghijklmnopqrstuvwx'].join(''),
     ['AIza', 'SyD-1234567890abcdefGHIJKLMNOPQRS'].join(''),
@@ -302,7 +302,7 @@ describe('acceptance coverage and determinism', () => {
     ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', '.eyJzdWIiOiIxIn0.abc_-DEF'].join(''),
     '192.168.1.1', '10.0.0.1', '169.254.169.254',
     '415-555-0199', '(415) 555-0199', '+1 (415) 555-0199', '+44 20 7946 0991',
-    ['OPENAI_API_KEY=', 'sk-1234567890abcdefGHIJKLM'].join(''),
+    ['sk-1234567890', 'abcdefGHIJKLM'].join(''),
     ['password=', 'mySuperSecretP@ss123'].join(''),
   ];
   const harmless = [

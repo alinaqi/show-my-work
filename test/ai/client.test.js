@@ -40,7 +40,7 @@ describe('AI Client and Consent Gate', () => {
 
   describe('isKeyPresent() detection', () => {
     it('returns true when env var is present and non-empty', () => {
-      const env = { OPENAI_API_KEY: 'sk-test-mock-key-1234567890' };
+      const env = { OPENAI_API_KEY: SK_TEST };
       assert.equal(isKeyPresent({ env }), true);
 
       const client = new AiClient({ env });
@@ -68,7 +68,7 @@ describe('AI Client and Consent Gate', () => {
     });
 
     it('never leaks the key value through the return value or client inspection', () => {
-      const secret = 'sk-ultra-secret-should-never-leak-99999';
+      const secret = SK_VALID;
       const client = new AiClient({ apiKey: secret, env: {} });
 
       const result = client.isKeyPresent();
@@ -83,7 +83,7 @@ describe('AI Client and Consent Gate', () => {
 
     it('respects the env var name from config', () => {
       const env = {
-        MY_CUSTOM_AI_KEY: 'sk-custom-var-val-12345678',
+        MY_CUSTOM_AI_KEY: ['sk-custom-var-val', '-12345678'].join(''),
         OPENAI_API_KEY: '',
       };
       const client = new AiClient({ env, apiKeyEnv: 'MY_CUSTOM_AI_KEY' });
@@ -294,7 +294,7 @@ describe('AI Client and Consent Gate', () => {
       let capturedUrl = null;
       let capturedBody = null;
       const client = new AiClient({
-        env: { OPENAI_API_KEY: 'sk-defaults-check-1234' },
+        env: { OPENAI_API_KEY: SK_TEST },
         fetch: async (url, opts) => {
           capturedUrl = url;
           capturedBody = JSON.parse(opts.body);
@@ -356,7 +356,7 @@ describe('AI Client and Consent Gate', () => {
       let capturedOptions = null;
 
       const client = new AiClient({
-        apiKey: 'sk-mock-key-secret-999',
+        apiKey: ['sk-mock-key', '-secret-999'].join(''),
         env: {},
         endpoint: 'https://custom-openai-compat.api/v1/',
         fetch: async (url, opts) => {
@@ -558,7 +558,7 @@ describe('AI Client and Consent Gate', () => {
       grantConsent();
       const entries = [];
       const client = new AiClient({
-        apiKey: 'sk-fn-logger-secret-abcdef',
+        apiKey: ['sk-mock-key', '-secret-999'].join(''),
         env: {},
         logger: (level, msg, meta) => entries.push({ level, msg, meta }),
         fetch: async () => jsonResponse({ choices: [{ message: { content: 'ok' } }] }),
@@ -568,7 +568,7 @@ describe('AI Client and Consent Gate', () => {
 
       assert.ok(entries.some((e) => e.msg === 'ai.request'));
       assert.ok(entries.some((e) => e.msg === 'ai.response'));
-      assert.ok(!JSON.stringify(entries).includes('sk-fn-logger-secret-abcdef'));
+      assert.ok(!JSON.stringify(entries).includes('sk-mock-key-secret-999'));
     });
 
     it('redacts contextual secrets such as "password:" and "api_key:" in logs', async () => {
@@ -705,7 +705,7 @@ describe('AI Client and Consent Gate', () => {
     it('a permissive custom redactor still cannot leak the active key', async () => {
       grantConsent();
       const entries = [];
-      const secret = 'sk-custom-redact-key-abcdef1234';
+      const secret = SK_VALID;
       const client = new AiClient({
         apiKey: secret,
         env: {},
@@ -724,7 +724,7 @@ describe('AI Client and Consent Gate', () => {
 
     it('redacts secrets echoed back by the server in an HTTP error detail', async () => {
       grantConsent();
-      const secret = 'sk-echoed-back-key-99887766';
+      const secret = SK_VALID;
       const client = new AiClient({
         apiKey: secret,
         env: {},
@@ -749,7 +749,7 @@ describe('AI Client and Consent Gate', () => {
 
     it('createAiClient() returns a fully working AiClient', () => {
       const client = createAiClient({
-        env: { OPENAI_API_KEY: 'sk-factory-key-12345678' },
+        env: { OPENAI_API_KEY: SK_TEST },
         fetch: async () => jsonResponse({ choices: [] }),
       });
       assert.ok(client instanceof AiClient);

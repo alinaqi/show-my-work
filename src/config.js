@@ -175,9 +175,10 @@ function validatePublish(publish) {
 function rejectUnknownFields(obj, allowed, field) {
   for (const key of Object.keys(obj)) {
     if (!allowed.includes(key)) {
+      const prefix = field ? `${field}.` : '';
       throw new ConfigError(
-        `${field}.${key} is an unknown field (expected one of: ${allowed.join(', ')})`,
-        { field: `${field}.${key}` },
+        `${prefix}${key} is an unknown field (expected one of: ${allowed.join(', ')})`,
+        { field: `${prefix}${key}` },
       );
     }
   }
@@ -187,6 +188,7 @@ export function validateConfig(config) {
   if (!isPlainObject(config)) {
     throw new ConfigError(`config must be an object (got ${typeOf(config)})`, { field: 'config' });
   }
+  rejectUnknownFields(config, Object.keys(SECTIONS), '');
   validateInput(config.input);
   validateRedact(config.redact);
   validateRender(config.render);
@@ -238,6 +240,12 @@ export function loadConfig(options, env = process.env) {
   if (blur !== undefined) {
     envOverrides.redact = { ...envOverrides.redact, blurStrength: blur };
   }
+  if (blur !== undefined && (blur < 1 || blur > 50)) {
+    throw new ConfigError(
+      `redact.blurStrength must be an integer between 1 and 50 (got ${blur}) (from env ${ENV_VARS.redactBlurStrength})`,
+      { field: 'redact.blurStrength', envVar: ENV_VARS.redactBlurStrength },
+    );
+  }
 
   const template = envValue(env[ENV_VARS.renderTemplate]);
   if (template !== undefined) {
@@ -246,6 +254,12 @@ export function loadConfig(options, env = process.env) {
   const width = parseIntEnv(env[ENV_VARS.renderWidth], ENV_VARS.renderWidth, 'render.width', 'must be an integer >= 1');
   if (width !== undefined) {
     envOverrides.render = { ...envOverrides.render, width };
+    if (width < 1) {
+      throw new ConfigError(
+        `render.width must be an integer >= 1 (got ${width}) (from env ${ENV_VARS.renderWidth})`,
+        { field: 'render.width', envVar: ENV_VARS.renderWidth },
+      );
+    }
   }
 
   const publishUrl = envValue(env[ENV_VARS.publishUrl]);
