@@ -1,18 +1,11 @@
 {
   "name": "show-my-work",
   "version": "0.1.0",
+  "description": "Agentic visual proof: capture, redact PII, publish to GitHub.",
   "type": "module",
-  "engines": {
-    "node": ">=18"
-  },
-  "bin": {
-    "show-my-work": "./src/index.js"
-  },
-  "scripts": {
-    "test": "node --test",
-    "vitest": "vitest"
-  },
-  "devDependencies": {
-    "vitest": "^2.0.0"
-  }
+  "engines": { "node": ">=18" },
+  "bin": { "show-my-work": "./src/index.js", "smw": "./src/index.js" },
+  "scripts": { "test": "vitest run", "test:watch": "vitest", "e2e": "node scripts/e2e.mjs" },
+  "dependencies": { "playwright-core": "^1.49.0" },
+  "devDependencies": { "vitest": "^2.0.0" }
 }
