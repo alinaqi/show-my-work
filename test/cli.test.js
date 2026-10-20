@@ -157,17 +157,15 @@ describe('CLI binary', () => {
   const run = async (args, opts = {}) => {
     try {
       const { stdout } = await execFileAsync(process.execPath, [join(ROOT, 'src', 'cli.js'), ...args], opts);
-      return { stdout, exitCode: 0 };
+      return { stdout, failed: false };
     } catch (err) {
       // Non-zero exits arrive as thrown errors carrying stdout/stderr.
-      if (typeof err.code === 'number' && err.stdout !== undefined) {
-        return { stdout: err.stdout, stderr: err.stderr, exitCode: err.code };
+      if (err.stdout !== undefined || err.stderr !== undefined) {
+        return { stdout: err.stdout ?? '', stderr: err.stderr ?? '', failed: true };
       }
       throw err;
     }
   };
-  // Runs that are EXPECTED to fail (their assertions live on the rejection).
-  const runFail = (args, opts = {}) => execFileAsync(process.execPath, [join(ROOT, 'src', 'cli.js'), ...args], opts);
 
   it('prints help with no arguments', async () => {
     const { stdout } = await run([]);
@@ -177,33 +175,35 @@ describe('CLI binary', () => {
   });
 
   it('doctor reports the environment and exits 0', async () => {
-    const { stdout, exitCode } = await run(['doctor'], { timeout: 60_000 });
-    expect(exitCode).toBe(0);
+    const { stdout, failed } = await run(['doctor'], { timeout: 60_000 });
+    expect(failed).toBe(false);
     expect(stdout).toMatch(/node:/);
     expect(stdout).toMatch(/browser:/);
     expect(stdout).toMatch(/ocr:/);
   }, 90_000);
 
   it('rejects unknown commands', async () => {
-    await expect(runFail(['bogus'])).rejects.toMatchObject({ stderr: expect.stringContaining('unknown command') });
+    const { failed, stderr } = await run(['bogus']);
+    expect(failed).toBe(true);
+    expect(stderr).toContain('unknown command');
   });
 
   it('screenshot requires --url', async () => {
-    await expect(runFail(['screenshot'])).rejects.toMatchObject({
-      stderr: expect.stringContaining('--url is required'),
-    });
+    const { failed, stderr } = await run(['screenshot']);
+    expect(failed).toBe(true);
+    expect(stderr).toContain('--url is required');
   });
 
   it('video requires the unredacted acknowledgement', async () => {
-    await expect(runFail(['video', '--url', 'https://example.com'])).rejects.toMatchObject({
-      stderr: expect.stringContaining('UNREDACTED_VIDEO'.replace('UNREDACTED_VIDEO', 'acknowledgeUnredactedVideo')),
-    });
-  }, 30_000);
+    const { failed, stderr } = await run(['video', '--url', 'https://example.com'], { timeout: 30_000 });
+    expect(failed).toBe(true);
+    expect(stderr).toContain('acknowledgeUnredactedVideo');
+  }, 60_000);
 
   it('publish requires --base-url', async () => {
-    await expect(runFail(['publish'])).rejects.toMatchObject({
-      stderr: expect.stringContaining('--base-url is required'),
-    });
+    const { failed, stderr } = await run(['publish']);
+    expect(failed).toBe(true);
+    expect(stderr).toContain('--base-url is required');
   });
 
   it.skipIf(!browserAvailable)('end-to-end: screenshot → report → markdown proof body', async () => {

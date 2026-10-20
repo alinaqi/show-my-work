@@ -58,15 +58,16 @@ Slash command for Claude Code / Codex: `/smw` — defined in
 
 | Command | What it does |
 | --- | --- |
-| `show-my-work doctor` | Verifies install, PATH resolution and env setup. Run this first. |
-| `show-my-work capture` | Records the session: screenshots, terminal scrollback, timing. Local only. |
-| `show-my-work redact` | Masks secrets and PII in captured frames and logs (deterministic, no network). |
-| `show-my-work render` | Composes the redacted capture into a visual proof (HTML/animated artifact). |
-| `show-my-work publish <target>` | Uploads **redacted** output to the explicitly named, opt-in target. Requires consent. |
+| `show-my-work doctor` | Verifies install, browser, OCR and `gh` availability. Run this first. |
+| `show-my-work screenshot --url <url>` | Captures a page, redacts PII locally (OCR + opaque overlay), writes the report. Local only. |
+| `show-my-work video --url <url>` | Records a page as WebM. Videos are not auto-redacted; publishing one requires `--ack-unredacted-video`. |
+| `show-my-work publish --dir <dir> --base-url <https-url>` | Builds the markdown proof body (links only) and posts it to GitHub when `--repo owner/name --issue N` is given. |
+| `show-my-work serve --dir <dir>` | Serves the artifacts directory on `127.0.0.1` for local review. |
 
 The `/smw` slash command is a thin wrapper over the same `show-my-work` binary;
 it routes its argument to the matching subcommand, so
-`/smw capture 30` runs `show-my-work capture --seconds 30`.
+`/smw screenshot --url http://localhost:3000` runs
+`show-my-work screenshot --url http://localhost:3000`.
 
 ---
 

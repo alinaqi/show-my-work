@@ -26,24 +26,28 @@ around them (no `curl` uploads, no inline base64, no pasting frames into chat).
 ## Usage
 
 ```bash
-show-my-work doctor                  # verify install + env; run this first
-show-my-work capture [--seconds N]   # record session locally
-show-my-work redact [artifact]       # mask secrets/PII in captures + logs
-show-my-work render [artifact]       # compose the visual proof
-show-my-work publish <target>        # upload redacted output (requires consent)
+show-my-work doctor                                     # verify install + env; run this first
+show-my-work screenshot --url <url> [--out <dir>]       # capture + redact + report, local only
+show-my-work video --url <url> [--duration-ms N]        # record WebM (needs --ack-unredacted-video to publish)
+show-my-work publish --dir <dir> --base-url <https-url> # build proof markdown; add --repo O/R --issue N to post to GitHub
+show-my-work serve --dir <dir> [--port N]               # serve artifacts on 127.0.0.1 for review
 ```
 
 ## Workflow
 
 1. Run `show-my-work doctor` first; report anything broken before continuing.
-2. `capture` the session. Artifacts are written locally (default
-   `.show-my-work/`), never uploaded.
-3. `redact` the capture. Show the user the redaction report — what was masked
-   and where — and let them confirm.
-4. `render` the proof from the redacted capture.
-5. Only on explicit user request: `publish <target>` to the named, opt-in
-   target. If the command fails with a consent error, surface the question to
-   the user; never retry in a loop.
+2. `screenshot --url <url>` the page. PII is redacted locally before the
+   report is written; raw captures are deleted unless `--keep-raw` is passed.
+   Artifacts stay local — nothing is uploaded.
+3. Show the user the report (`serve` or the generated `index.html`) and the
+   redaction summary — what was masked and where — and let them confirm.
+4. Only on explicit user request: `publish --dir <dir> --base-url <https-url>`
+   to build the proof markdown (links only), optionally posting it to a GitHub
+   issue/PR with `--repo owner/name --issue N`. If the command fails with a
+   consent or acknowledgement error, surface the question to the user; never
+   retry in a loop.
+5. `video` recordings cannot be redacted frame-by-frame: publishing one needs
+   the explicit `--ack-unredacted-video` acknowledgement after manual review.
 
 ## Environment
 
