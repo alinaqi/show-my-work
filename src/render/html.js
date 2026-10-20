@@ -299,6 +299,19 @@ figcaption { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; 
 .artifact-meta { color: var(--muted); font-size: 0.875rem; margin: 0; overflow-wrap: anywhere; }
 .link-row { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0.25rem 0 0; }
 .link-row a { font-size: 0.875rem; }
+.open-link {
+  display: inline-block;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.375rem;
+  text-decoration: none;
+}
+.open-link:hover, .open-link:focus-visible { background: var(--accent); color: var(--card); }
+@media (min-width: 48rem) {
+  .artifact-grid { grid-template-columns: repeat(auto-fill, minmax(min(36rem, 100%), 1fr)); }
+}
 .site-footer {
   margin-top: 3rem;
   padding-top: 1rem;
@@ -353,7 +366,7 @@ function renderArtifactCard(artifact, index) {
     ${captionHtml}
   </figure>
   <p class="artifact-meta"><code>${escapeHtml(rel)}</code>${sizeHtml}</p>
-  <p class="link-row"><a href="${href}">Open ${kind}</a></p>
+  <p class="link-row"><a class="open-link" href="${href}" target="_blank" rel="noopener">Open ${kind} in a new tab</a></p>
 </li>`;
 }
 
