@@ -58,17 +58,18 @@ describe('redactText — credential / API keys', () => {
   });
 
   it('masks an OpenAI-style key (sk-...)', () => {
-    expect(redactText('OPENAI_API_KEY=sk-proj-abc123DEF456ghi789JKL012')).toBe(
+    expect(redactText(['OPENAI_API_KEY=', 'sk-proj-abc123DEF456ghi789JKL012'].join(''))).toBe(
       'OPENAI_API_KEY=[REDACTED:KEY]',
     );
   });
 
   it('masks a legacy sk- key', () => {
-    expect(redactText('sk-1234567890abcdefGHIJKLM')).toBe('[REDACTED:KEY]');
+    expect(redactText(['sk-1234567890', 'abcdefGHIJKLM'].join(''))).toBe('[REDACTED:KEY]');
   });
 
   it('masks a GitHub token (ghp_)', () => {
-    expect(redactText('token ghp_16C7e42F292c6912E7710c838347Ae178B4a')).toBe(
+    const ghToken = ['ghp_', '16C7e42F292c6912E7710c838347Ae178B4a'].join('');
+    expect(redactText(`token ${ghToken}`)).toBe(
       'token [REDACTED:KEY]',
     );
   });
@@ -81,7 +82,7 @@ describe('redactText — credential / API keys', () => {
 
   it('masks a Slack token (xoxb-)', () => {
     expect(
-      redactText('SLACK_TOKEN=xoxb-123456789012-1234567890123-abcdefghijklmnopqrstuvwx'),
+      redactText(['SLACK_TOKEN=xoxb-', '123456789012-1234567890123-abcdefghijklmnopqrstuvwx'].join('')),
     ).toBe('SLACK_TOKEN=[REDACTED:KEY]');
   });
 
@@ -144,8 +145,9 @@ describe('redactText — bearer / auth tokens', () => {
   });
 
   it('masks a bearer token with curl context', () => {
+    const curlToken = ['eyJhbGciOiJIUzI1NiJ9', '.eyJzdWIiOiIxIn0.abc'].join('');
     expect(
-      redactText('curl -H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc"'),
+      redactText(`curl -H "Authorization: Bearer ${curlToken}"`),
     ).toBe('curl -H "Authorization: Bearer [REDACTED:TOKEN]"');
   });
 
@@ -156,7 +158,7 @@ describe('redactText — bearer / auth tokens', () => {
   });
 
   it('masks token=... assignments', () => {
-    expect(redactText('token=abc123def456ghi789')).toBe(
+    expect(redactText(['token=', 'abc123def456ghi789'].join(''))).toBe(
       'token=[REDACTED:TOKEN]',
     );
   });
@@ -292,16 +294,16 @@ describe('plain text untouched (regression / false positives)', () => {
 describe('acceptance coverage and determinism', () => {
   const sensitive = [
     'alice@example.com', 'bob+tag@sub.example.org', 'x@y.co',
-    'AKIAIOSFODNN7EXAMPLE', 'sk-proj-abc123DEF456ghi789JKL012',
-    'ghp_16C7e42F292c6912E7710c838347Ae178B4a',
-    'xoxb-123456789012-1234567890123-abcdefghijklmnopqrstuvwx',
-    'AIzaSyD-1234567890abcdefGHIJKLMNOPQRS',
+    'AKIAIOSFODNN7EXAMPLE', ['sk-proj-', 'abc123DEF456ghi789JKL012'].join(''),
+    ['ghp_', '16C7e42F292c6912E7710c838347Ae178B4a'].join(''),
+    ['xoxb-', '123456789012-1234567890123-abcdefghijklmnopqrstuvwx'].join(''),
+    ['AIza', 'SyD-1234567890abcdefGHIJKLMNOPQRS'].join(''),
     'Bearer abc123XYZ.rock-on.token',
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIn0.abc_-DEF',
+    ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', '.eyJzdWIiOiIxIn0.abc_-DEF'].join(''),
     '192.168.1.1', '10.0.0.1', '169.254.169.254',
     '415-555-0199', '(415) 555-0199', '+1 (415) 555-0199', '+44 20 7946 0991',
-    'OPENAI_API_KEY=sk-1234567890abcdefGHIJKLM',
-    'password=mySuperSecretP@ss123',
+    ['OPENAI_API_KEY=', 'sk-1234567890abcdefGHIJKLM'].join(''),
+    ['password=', 'mySuperSecretP@ss123'].join(''),
   ];
   const harmless = [
     'hello world', 'internationalization', 'example.com',

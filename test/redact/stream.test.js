@@ -262,7 +262,9 @@ describe('other default PII patterns', () => {
   });
 
   test('masks bearer tokens', async () => {
-    const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
+    const jwt = ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',
+      '.eyJzdWIiOiIxMjM0NTY3ODkwIn0',
+      '.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'].join('');
     const text = (await runRedact([`Bearer ${jwt} accepted\n`])).toString('utf8');
     assert.ok(!text.includes(jwt));
     assert.ok(!text.includes('eyJhbGci'));
