@@ -154,7 +154,20 @@ describe('buildProofMarkdown + writeProofMarkdown', () => {
 });
 
 describe('CLI binary', () => {
-  const run = (args, opts = {}) => execFileAsync(process.execPath, [join(ROOT, 'src', 'cli.js'), ...args], opts);
+  const run = async (args, opts = {}) => {
+    try {
+      const { stdout } = await execFileAsync(process.execPath, [join(ROOT, 'src', 'cli.js'), ...args], opts);
+      return { stdout, exitCode: 0 };
+    } catch (err) {
+      // Non-zero exits arrive as thrown errors carrying stdout/stderr.
+      if (typeof err.code === 'number' && err.stdout !== undefined) {
+        return { stdout: err.stdout, stderr: err.stderr, exitCode: err.code };
+      }
+      throw err;
+    }
+  };
+  // Runs that are EXPECTED to fail (their assertions live on the rejection).
+  const runFail = (args, opts = {}) => execFileAsync(process.execPath, [join(ROOT, 'src', 'cli.js'), ...args], opts);
 
   it('prints help with no arguments', async () => {
     const { stdout } = await run([]);
@@ -172,23 +185,23 @@ describe('CLI binary', () => {
   }, 90_000);
 
   it('rejects unknown commands', async () => {
-    await expect(run(['bogus'])).rejects.toMatchObject({ stderr: expect.stringContaining('unknown command') });
+    await expect(runFail(['bogus'])).rejects.toMatchObject({ stderr: expect.stringContaining('unknown command') });
   });
 
   it('screenshot requires --url', async () => {
-    await expect(run(['screenshot'])).rejects.toMatchObject({
+    await expect(runFail(['screenshot'])).rejects.toMatchObject({
       stderr: expect.stringContaining('--url is required'),
     });
   });
 
   it('video requires the unredacted acknowledgement', async () => {
-    await expect(run(['video', '--url', 'https://example.com'])).rejects.toMatchObject({
+    await expect(runFail(['video', '--url', 'https://example.com'])).rejects.toMatchObject({
       stderr: expect.stringContaining('UNREDACTED_VIDEO'.replace('UNREDACTED_VIDEO', 'acknowledgeUnredactedVideo')),
     });
   }, 30_000);
 
   it('publish requires --base-url', async () => {
-    await expect(run(['publish'])).rejects.toMatchObject({
+    await expect(runFail(['publish'])).rejects.toMatchObject({
       stderr: expect.stringContaining('--base-url is required'),
     });
   });

@@ -62,6 +62,75 @@ function normalizeBoxes(regions, width, height) {
  *
  * @returns {Promise<{redacted: number, manifest: Array<{type, box}>, bytes: number}>}
  */
+/**
+ * Draw the type label inside a redaction box in white pixels. The label is
+ * drawn into the pixel buffer directly (no font engine): a compact 5x7
+ * bitmap font keeps it dependency-free. Boxes too small for even the shortest
+ * label stay plain — the surrounding context still shows they were covered.
+ */
+const FONT_5X7 = {
+  A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+  B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],
+  C: ['01110', '10001', '10000', '10000', '10000', '10001', '01110'],
+  D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
+  E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+  F: ['11111', '10000', '10000', '11110', '10000', '10000', '10000'],
+  G: ['01110', '10001', '10000', '10111', '10001', '10001', '01110'],
+  H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'],
+  I: ['11111', '00100', '00100', '00100', '00100', '00100', '11111'],
+  K: ['10001', '10010', '10100', '11000', '10100', '10010', '10001'],
+  L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+  M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
+  N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
+  O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+  P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'],
+  R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
+  S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
+  T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+  U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
+  V: ['10001', '10001', '10001', '10001', '10001', '01010', '00100'],
+  X: ['10001', '10001', '01010', '00100', '01010', '10001', '10001'],
+  Y: ['10001', '10001', '01010', '00100', '00100', '00100', '00100'],
+  ':': ['00000', '00100', '00100', '00000', '00100', '00100', '00000'],
+};
+
+function drawLabel(pixels, width, box, text) {
+  const label = `REDACTED:${text}`.toUpperCase().split('');
+  const glyphW = 5;
+  const glyphH = 7;
+  const spacing = 1;
+  const textW = label.reduce((n, ch) => n + (FONT_5X7[ch] ? glyphW + spacing : spacing), -spacing);
+  if (textW <= 0 || textW > box.width || glyphH > box.height) return false;
+
+  const startX = box.x + Math.floor((box.width - textW) / 2);
+  const startY = box.y + Math.floor((box.height - glyphH) / 2);
+
+  let cursor = startX;
+  for (const ch of label) {
+    const glyph = FONT_5X7[ch];
+    if (glyph) {
+      for (let gy = 0; gy < glyphH; gy++) {
+        const row = glyph[gy];
+        for (let gx = 0; gx < glyphW; gx++) {
+          if (row[gx] !== '1') continue;
+          const px = cursor + gx;
+          const py = startY + gy;
+          if (px < box.x || px >= box.x + box.width || py < box.y || py >= box.y + box.height) continue;
+          const i = (py * width + px) * 4;
+          pixels[i] = 255;
+          pixels[i + 1] = 255;
+          pixels[i + 2] = 255;
+          pixels[i + 3] = 255;
+        }
+      }
+      cursor += glyphW + spacing;
+    } else {
+      cursor += spacing;
+    }
+  }
+  return true;
+}
+
 export async function redactImage({ inputPath, outputPath, regions = [] } = {}) {
   if (typeof inputPath !== 'string' || inputPath.trim() === '') {
     throw new ImageRedactionError('redactImage requires an inputPath', { code: 'INVALID_INPUT' });
@@ -93,7 +162,8 @@ export async function redactImage({ inputPath, outputPath, regions = [] } = {}) 
   const { width, height, pixels } = decoded;
   const boxes = normalizeBoxes(regions, width, height);
 
-  // Replace (not blur) pixels inside every box.
+  // Replace (not blur) pixels inside every box, then label each box so the
+  // sanitized artifact clearly shows intentional privacy processing.
   const [br, bg, bb] = DEFAULT_BOX_COLOR;
   for (const box of boxes) {
     for (let y = box.y; y < box.y + box.height; y++) {
@@ -105,6 +175,7 @@ export async function redactImage({ inputPath, outputPath, regions = [] } = {}) 
         pixels[i + 3] = 255;
       }
     }
+    drawLabel(pixels, width, box, box.type);
   }
 
   const output = encodePng(pixels, width, height);

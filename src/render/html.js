@@ -444,8 +444,8 @@ export function renderReportHtml({
   </header>
   <main id="main" tabindex="-1">
     ${summaryHtml}
-    ${metaHtml}
     ${artifactsHtml}
+    ${metaHtml}
   </main>
   <footer class="site-footer">
     <p>${count} artifact${count === 1 ? '' : 's'} &middot; all media linked locally &mdash; nothing embedded inline.</p>
