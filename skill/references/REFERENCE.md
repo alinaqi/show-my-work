@@ -29,7 +29,7 @@ show-my-work screenshot --url <url> [options]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--url` | (required) | `http(s)` URL or a path to an existing local file |
-| `--out <dir>` | `SMW_OUTPUT_DIR` or `.show-my-work` | output directory |
+| `--out <dir>` | `dist/proof` | output directory |
 | `--name <name>` | `screenshot` | artifact basename |
 | `--selector <css>` | full page | capture only this element |
 | `--viewport WxH` | `1280x720` | browser viewport |

@@ -88,17 +88,21 @@ If `show-my-work` is not on PATH, from the repo root run:
 
 ## Environment setup
 
-Optional — every command except AI-assisted steps works offline with no key:
+Optional — every command except AI-assisted steps works offline with no key.
+Only variables the CLI actually reads are listed:
 
 ```sh
 # .env or shell profile; all optional
-export OPENAI_API_KEY=sk-...        # AI-assisted steps only (consent-gated)
-export OPENAI_BASE_URL=             # default: https://api.openai.com/v1
-export SMW_MODEL=gpt-6              # default: gpt-6
-export SMW_OUTPUT_DIR=.show-my-work # default: .show-my-work
+export OPENAI_API_KEY=sk-...            # AI-assisted steps only (consent-gated);
+                                        # default env var name, overridable per client
+export SHOW_MY_WORK_CHROME_PATH=        # explicit Chrome/Chromium path (auto-detected otherwise)
+export SHOW_MY_WORK_FFMPEG_PATH=        # explicit ffmpeg path for video (auto-detected otherwise)
+export SMW_SCRATCH_DIR=                 # dir for throwaway browser profiles (default: OS tmpdir)
+export SMW_CHROME_NO_SANDBOX=1          # ONLY for containerized CI; adds --no-sandbox
 ```
 
-See the repo's `.env.example` for the full list.
+Defaults the CLI uses: model `gpt-6`, OpenAI-compatible endpoint, artifacts
+written to `dist/proof` (override with `--out`). See the repo's `.env.example`.
 
 ## Commands
 
@@ -110,4 +114,4 @@ serve, doctor) — see [references/REFERENCE.md](references/REFERENCE.md).
 
 - Full CLI reference and flags: [references/REFERENCE.md](references/REFERENCE.md)
 - Slash command for Claude Code: [commands/smw.md](commands/smw.md)
-- Repo docs: [README](../../README.md) · [usage](../../docs/usage.md)
+- Repo docs: README · usage

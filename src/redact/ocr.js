@@ -48,6 +48,27 @@ export function findPiiInWords(words, scale = 1) {
   }
   if (usable.length === 0) return [];
 
+  /**
+   * Match a candidate window; returns the best hit or null.
+   * Space-free (compact) joins are only tried for windows that look like a
+   * SPLIT TOKEN: every piece is alnum/underscore/hyphen AND contains at
+   * least one digit or symbol piece (emails, URLs and ordinary prose are
+   * never joined compactly).
+   */
+  const looksLikeTokenPiece = (s) => /^[A-Za-z0-9_=:-]+$/.test(s) && /[0-9_=:-]/.test(s);
+  const tryMatch = (parts) => {
+    const spaced = parts.join(' ');
+    const found = findPii(spaced);
+    if (found.length > 0) {
+      return found.reduce((best, h) => (h.value.length > best.value.length ? h : best), found[0]);
+    }
+    if (parts.length > 1 && parts.every(looksLikeTokenPiece)) {
+      const compactHit = findPii(parts.join(''));
+      if (compactHit.length > 0) return compactHit[0];
+    }
+    return null;
+  };
+
   const claimed = new Set();
   const hits = [];
 
@@ -55,32 +76,43 @@ export function findPiiInWords(words, scale = 1) {
     if (claimed.has(i)) continue;
 
     // Try windows starting at word i: single word first, then growing joins.
+    // Both space-joined AND space-free variants are tried: OCR frequently
+    // splits long tokens ("ghp_" + "AbCd…", "sk-" + "proj-…", "4111" x4),
+    // and the space-free join catches what the spaced text cannot.
     let matched = null;
     let span = 1;
     let startWord = i;
+    // Grow the window word by word. A short-window hit does NOT stop the
+    // search if the same words joined compactly (or with one more word)
+    // could yield a longer, more specific hit (e.g. "4111 1111" PHONE vs
+    // "4111111111111111" CARD). We track the best hit per window and only
+    // accept a growing-prefix hit when a longer window does not improve it.
+    let best = null;
     for (let j = i; j < usable.length && j - i < 12; j++) {
-      const joined = usable.slice(i, j + 1).map((w) => w.text).join(' ');
-      const found = findPii(joined);
-      if (found.length > 0) {
-        // The hit text may begin inside the window rather than at its start
-        // (e.g. "contact john@x.com"); anchor the box to the words that
-        // actually contain the matched substring.
-        matched = found[0];
-        span = j - i + 1;
-        const windowText = joined;
-        const offset = windowText.indexOf(matched.value);
-        // Walk from the window start to the word containing the offset.
-        let consumed = 0;
-        startWord = i;
-        for (let k = i; k <= j; k++) {
-          const w = usable[k].text;
-          if (consumed + w.length > offset) {
-            startWord = k;
-            break;
-          }
-          consumed += w.length + 1; // joining space
+      const hit = tryMatch(usable.slice(i, j + 1).map((w) => w.text));
+      if (!hit) continue;
+      if (!best || hit.value.length > best.matched.value.length) {
+        best = { matched: hit, endJ: j };
+      } else if (best) {
+        break; // a longer window did not improve; stop growing
+      }
+    }
+    if (best) {
+      const { matched: m, endJ: j } = best;
+      matched = m;
+      span = j - i + 1;
+      const windowText = usable.slice(i, j + 1).map((w) => w.text).join(' ');
+      const offset = windowText.indexOf(matched.value);
+      // Walk from the window start to the word containing the offset.
+      let consumed = 0;
+      startWord = i;
+      for (let k = i; k <= j; k++) {
+        const w = usable[k].text;
+        if (consumed + w.length > offset) {
+          startWord = k;
+          break;
         }
-        break;
+        consumed += w.length + 1; // joining space
       }
     }
 
@@ -138,7 +170,7 @@ export async function createOcrEngine({ tesseractPath = 'tesseract' } = {}) {
  * x/y/width/height plus joined text.
  */
 export async function ocrImage(png, { tesseractPath = 'tesseract', timeoutMs = 30_000 } = {}) {
-  const base = process.env.PALGU_SCRATCH_DIR || tmpdir();
+  const base = process.env.SMW_SCRATCH_DIR || tmpdir();
   const dir = await mkdtemp(join(base, 'smw-ocr-'));
   const pngPath = join(dir, 'input.png');
   const outBase = join(dir, 'out');

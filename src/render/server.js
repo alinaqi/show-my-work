@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -48,9 +48,20 @@ export function serveArtifacts({ dir, port = 0, host = '127.0.0.1' } = {}) {
         let rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
         if (rel === '') rel = 'index.html';
 
-        // Path traversal guard: resolved path must stay inside dir.
+        // Never serve the raw staging directory, even when --keep-raw left
+        // it in place: raw captures contain unredacted pixels.
+        if (rel === '.raw' || rel.startsWith('.raw/') || rel.includes('/.raw/') || rel.includes('/.raw')) {
+          res.writeHead(403, { 'content-type': 'text/plain' });
+          res.end('forbidden: raw captures are never served');
+          return;
+        }
+
+        // Path traversal guard: the resolved path must stay strictly inside
+        // dir (separator-aware prefix check blocks sibling directories like
+        // /proofx/ or /proof-evil/ when serving /proof).
+        const dirRoot = normalize(dir);
         const resolved = normalize(join(dir, rel));
-        if (!resolved.startsWith(normalize(dir))) {
+        if (resolved !== dirRoot && !resolved.startsWith(dirRoot + sep)) {
           res.writeHead(403, { 'content-type': 'text/plain' });
           res.end('forbidden');
           return;

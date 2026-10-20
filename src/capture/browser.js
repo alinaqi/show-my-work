@@ -8,7 +8,7 @@
 // Design rules:
 //   * Only http(s) URLs and existing local files (served as file: URLs) are
 //     accepted — no about:, chrome: or javascript: targets.
-//   * The browser profile lives under $PALGU_SCRATCH_DIR (or the OS tmpdir)
+//   * The browser profile lives under $SMW_SCRATCH_DIR (or the OS tmpdir)
 //     and is always cleaned up after the capture.
 //   * Nothing is uploaded anywhere: artifacts are written to local disk only.
 //
@@ -132,7 +132,7 @@ async function prepareFfmpeg() {
   }
   if (!revision) return; // cannot help; playwright will surface its own error
 
-  const scratch = process.env.PALGU_SCRATCH_DIR;
+  const scratch = process.env.SMW_SCRATCH_DIR;
   if (!scratch) return;
   const registryDir = joinPath(scratch, 'pw-browsers');
   const ffmpegDir = joinPath(registryDir, `ffmpeg-${revision}`);
@@ -162,21 +162,24 @@ async function prepareFfmpeg() {
 
 /**
  * Launch a persistent headless context whose profile lives under
- * $PALGU_SCRATCH_DIR (falling back to the OS tmpdir). The profile dir is a
+ * $SMW_SCRATCH_DIR (falling back to the OS tmpdir). The profile dir is a
  * throwaway: it is removed afterwards unless the caller supplied it.
  */
 async function launchContext({ viewport, timeoutMs, userDataDir, video } = {}) {
   const pw = await import('playwright-core');
   if (video) await prepareFfmpeg();
   const executablePath = await findChrome();
-  const base = process.env.PALGU_SCRATCH_DIR || tmpdir();
+  const base = process.env.SMW_SCRATCH_DIR || tmpdir();
   const dir = userDataDir ?? (await mkdtemp(join(base, 'chrome-smw-')));
+  // Sandbox-safe flags: mock keychain avoids macOS keychain prompts.
+  // --no-sandbox is opt-in ONLY: it weakens Chrome's isolation, so it is
+  // added just for containerized CI, never by default.
+  const chromeArgs = ['--use-mock-keychain', '--disable-dev-shm-usage'];
+  if (process.env.SMW_CHROME_NO_SANDBOX === '1') chromeArgs.push('--no-sandbox');
   const context = await pw.chromium.launchPersistentContext(dir, {
     headless: true,
     executablePath,
-    // Sandbox-safe flags: mock keychain avoids macOS keychain prompts,
-    // --no-sandbox is required inside container sandboxes.
-    args: ['--use-mock-keychain', '--no-sandbox', '--disable-dev-shm-usage'],
+    args: chromeArgs,
     viewport: { ...DEFAULT_VIEWPORT, ...(viewport || {}) },
     timeout: timeoutMs ?? NAV_TIMEOUT_MS,
     recordVideo: video ? { dir, size: { ...DEFAULT_VIEWPORT, ...(viewport || {}) } } : undefined,

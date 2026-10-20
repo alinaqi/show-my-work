@@ -11,7 +11,7 @@
     "smw": "./src/index.js"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "node scripts/run-tests.mjs",
     "test:watch": "vitest",
     "e2e": "node scripts/e2e.mjs"
   },

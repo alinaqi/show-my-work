@@ -3,6 +3,7 @@
 // Artifacts are posted strictly as markdown links — never attachments or embeds.
 
 import { spawn } from 'node:child_process';
+import { redactText } from '../redact/text-pii.js';
 
 export const PROOF_MARKER = '<!-- show-my-work:proof v1 -->';
 
@@ -267,6 +268,22 @@ function autoLinkBareUrls(text) {
  * - Links are formatted as `[label](url)` with label falling back to `artifact.name`.
  * - Includes PROOF_MARKER so teardown can identify and clean up orphaned comments.
  */
+// Redact free text before it enters a proof body. PII (emails, keys, tokens,
+// cards, IBANs, phones, IPs) is replaced with typed placeholders; markdown
+// image embeds, raw <img> tags and data: URIs are neutralized so a proof
+// comment can never smuggle pixels or trackers.
+export function sanitizeProofText(text) {
+  if (typeof text !== 'string' || !text) return '';
+  let out = redactText(text);
+  // Neutralize markdown image embeds ![alt](url) — including data: URIs.
+  out = out.replace(/!\[[^\]]*\]\([^)]*\)/g, '[image removed]');
+  // Neutralize raw HTML image/embed tags.
+  out = out.replace(/<\s*(img|iframe|embed|object|video|audio)\b[^>]*>/gi, '[embed removed]');
+  // Neutralize data: URIs anywhere else they appear.
+  out = out.replace(/\bdata:[a-z]+\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi, '[data uri removed]');
+  return out;
+}
+
 export function buildProofCommentBody({
   title = 'Visual Proof',
   summary = '',
@@ -298,13 +315,13 @@ export function buildProofCommentBody({
 
   // Title
   if (title) {
-    lines.push(`### ${title}`);
+    lines.push(`### ${sanitizeProofText(title)}`);
     lines.push('');
   }
 
-  // Summary (auto-link bare URLs)
+  // Summary (redacted, then auto-link bare URLs)
   if (summary) {
-    lines.push(autoLinkBareUrls(summary.trim()));
+    lines.push(autoLinkBareUrls(sanitizeProofText(summary).trim()));
     lines.push('');
   }
 
@@ -312,7 +329,7 @@ export function buildProofCommentBody({
   if (artifacts.length > 0) {
     lines.push('#### Proof Artifacts');
     for (const a of artifacts) {
-      const label = (a.label && a.label.trim()) || a.name.trim();
+      const label = sanitizeProofText((a.label && a.label.trim()) || a.name.trim());
       const url = a.url.trim();
       // Explicit markdown link [label](url) — never ![label](url) attachment
       lines.push(`- [${label}](${url})`);
@@ -326,7 +343,7 @@ export function buildProofCommentBody({
     lines.push('<details><summary>Metadata</summary>');
     lines.push('');
     for (const k of metaKeys) {
-      lines.push(`- \`${k}\`: \`${metadata[k]}\``);
+      lines.push(`- \`${sanitizeProofText(String(k))}\`: \`${sanitizeProofText(String(metadata[k]))}\``);
     }
     lines.push('');
     lines.push('</details>');

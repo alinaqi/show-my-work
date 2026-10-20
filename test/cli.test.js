@@ -194,10 +194,36 @@ describe('CLI binary', () => {
     expect(stderr).toContain('--url is required');
   });
 
-  it('video requires the unredacted acknowledgement', async () => {
-    const { failed, stderr } = await run(['video', '--url', 'https://example.com'], { timeout: 30_000 });
+  it('video records WITHOUT the acknowledgement (local review allowed)', async () => {
+    // The ack now gates PUBLISH, not record: recording for local review is safe.
+    const outDir = join(dir, 'video-out');
+    const { stdout, failed } = await run(
+      ['video', '--url', 'https://example.com', '--out', outDir, '--duration-ms', '800'],
+      { timeout: 60_000 },
+    );
+    expect(failed).toBe(false);
+    expect(stdout).toContain('artifact:');
+  }, 90_000);
+
+  it('publish refuses unredacted videos without --ack-unredacted-video', async () => {
+    // Stage a fake video in the artifact dir; publish must refuse it.
+    const outDir = join(dir, 'publish-video');
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(join(outDir, 'recording.webm'), Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+    const { failed, stderr } = await run(
+      ['publish', '--dir', outDir, '--base-url', 'https://artifacts.example.com/runs/9'],
+      { timeout: 30_000 },
+    );
     expect(failed).toBe(true);
-    expect(stderr).toContain('acknowledgeUnredactedVideo');
+    expect(stderr).toContain('--ack-unredacted-video');
+
+    // With the ack, the same publish proceeds past the video gate.
+    const { failed: failed2, stdout } = await run([
+      'publish', '--dir', outDir, '--base-url', 'https://artifacts.example.com/runs/9',
+      '--ack-unredacted-video',
+    ], { timeout: 30_000 });
+    expect(failed2).toBe(false);
+    expect(stdout).toContain('markdown:');
   }, 60_000);
 
   it('publish requires --base-url', async () => {

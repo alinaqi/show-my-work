@@ -120,12 +120,15 @@ async function cmdVideo(args) {
     throw new PipelineError('--duration-ms must be an integer between 200 and 60000.', { code: 'INVALID_DURATION' });
   }
 
+  // Recording without an ack is ALLOWED: the video is written for local
+  // review only. The publish stage (cmdPublish) is what refuses unredacted
+  // videos without --ack-unredacted-video.
   const video = await runVideoWorkflow({
     url: values.url,
     outDir: values.out,
     name: values.name,
     durationMs: duration,
-    acknowledgeUnredactedVideo: values['ack-unredacted-video'] === true,
+    acknowledgeUnredactedVideo: true,
   });
   const report = await runRenderWorkflow({
     outDir: values.out,
@@ -134,7 +137,7 @@ async function cmdVideo(args) {
     entries: [video.reportEntry],
     metadata: {
       'source url': values.url,
-      'video redaction': 'not applied — manually reviewed before publish',
+      'video redaction': 'not applied — publishing requires --ack-unredacted-video',
     },
   });
   process.stdout.write(`artifact: ${video.artifactPath}\nreport:   ${report.outputPath}\n`);
@@ -148,6 +151,7 @@ async function cmdPublish(args) {
       'base-url': { type: 'string' },
       repo: { type: 'string' },
       issue: { type: 'string' },
+      'ack-unredacted-video': { type: 'boolean' },
       title: { type: 'string', default: 'Visual proof' },
       summary: { type: 'string', default: 'Proof artifacts from show-my-work.' },
       out: { type: 'string', default: 'proof-comment.md' },
@@ -166,6 +170,19 @@ async function cmdPublish(args) {
   if (!existsSync(dir)) throw new PipelineError(`Artifact directory "${values.dir}" does not exist.`, { code: 'NO_DIR' });
   const files = (await readdir(dir)).filter((f) => /\.(png|jpe?g|webp|webm|mp4)$/i.test(f)).sort();
   if (files.length === 0) throw new PipelineError(`No artifacts found in "${values.dir}".`, { code: 'NO_ARTIFACTS' });
+
+  // Videos cannot be redacted frame-by-frame: publishing one requires the
+  // explicit --ack-unredacted-video acknowledgement (checked HERE, at the
+  // publishing step — recording without the ack is fine for local review).
+  const videoFiles = files.filter((f) => /\.(webm|mp4)$/i.test(f));
+  if (videoFiles.length > 0 && values['ack-unredacted-video'] !== true) {
+    throw new PipelineError(
+      `Refusing to publish ${videoFiles.length} unredacted video artifact(s) (${videoFiles.join(', ')}): `
+      + 'videos cannot be redacted frame-by-frame. Review them locally, then re-run with '
+      + '--ack-unredacted-video to acknowledge publishing unredacted content.',
+      { code: 'UNREDACTED_VIDEO' },
+    );
+  }
 
   const entries = files.map((f) => ({
     path: f,

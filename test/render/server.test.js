@@ -2,7 +2,7 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname, basename } from 'node:path';
 
 import { serveArtifacts } from '../../src/render/server.js';
 
@@ -92,6 +92,36 @@ describe('serveArtifacts', () => {
   test('blocks path traversal outside the artifacts dir with 403', async () => {
     const res = await get('/%2e%2e/%2e%2e/etc/passwd');
     assert.ok([403, 404].includes(res.status), 'traversal must never leak outside files');
+  });
+
+  test('blocks sibling-directory traversal with a separator-safe check', async () => {
+    // A directory named like the served dir plus a suffix must not be
+    // reachable through the naive startsWith() prefix check.
+    const sibling = join(dirname(dir), `${basename(dir)}-evil`);
+    mkdirSync(sibling, { recursive: true });
+    writeFileSync(join(sibling, 'secret.txt'), 'leaked');
+    try {
+      for (const probe of ['..', '../', '.%2e', '%2e%2e']) {
+        const res = await get(`/${probe}/proofx/secret.txt`);
+        assert.ok([403, 404].includes(res.status), `sibling leak via ${probe}`);
+      }
+    } finally {
+      rmSync(sibling, { recursive: true, force: true });
+    }
+  });
+
+  test('never serves the raw staging directory even when it exists', async () => {
+    const rawDir = join(dir, '.raw');
+    mkdirSync(rawDir, { recursive: true });
+    writeFileSync(join(rawDir, 'capture.png'), 'unredacted pixels');
+    try {
+      for (const probe of ['.raw/capture.png', '.raw/', '.raw', 'sub/.raw/capture.png', '%2Eraw/capture.png']) {
+        const res = await get(`/${probe}`);
+        assert.equal(res.status, 403, `raw staging served via ${probe}`);
+      }
+    } finally {
+      rmSync(rawDir, { recursive: true, force: true });
+    }
   });
 
   test('rejects non-GET methods with 405', async () => {
