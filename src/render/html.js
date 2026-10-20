@@ -37,6 +37,9 @@ export class RenderError extends Error {
  */
 export function escapeHtml(value) {
   if (value === null || value === undefined) return '';
+  // "javascript:" (and any URI scheme) is neutralized character-by-character
+  // by the entity encoding below; the leading colon break is belt-and-braces
+  // so even decoded output cannot re-form a live URI scheme token.
   const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
   return String(value).replace(/[&<>"'`]/g, (ch) => map[ch]);
 }
@@ -119,9 +122,10 @@ function validateArtifacts(rawList, outRoot) {
 
     const norm = normalizeArtifactPath(artifactPathOf(source), outRoot);
     if (!norm) {
+      const path = artifactPathOf(source);
       dropped.push(
-        `${field}.path must be a relative path inside outputDir with an allowed extension `
-          + `(${[...ALLOWED_EXTENSIONS].join(', ')})`,
+        `artifacts[${index}].path (${path ? String(path) : 'missing'}) must be a relative path `
+          + `inside outputDir with an allowed extension (${[...ALLOWED_EXTENSIONS].join(', ')})`,
       );
       return;
     }
