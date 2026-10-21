@@ -16,7 +16,7 @@ const RULES = [
   //   2. the old bare words: secret / api_key / client_secret (with or without =)
   //   3. lowercase assignments: token=, password=, passwd=, authorization=
   ['KEY', /\b(?:[A-Z][A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|APIKEY|ACCESS_?KEY|PRIVATE_?KEY)[A-Z0-9_]*|aws_secret_access_key|client[_-]?secret)\b\s*[:=]?\s*["']?([A-Za-z0-9_+/=-]{6,})/gi, 1],
-  ['KEY', /\b(?:secret|api[_-]?key)\b\s*[:=]?\s*["']?([A-Za-z0-9_+/=-]{20,})/gi, 1],
+  ['KEY', /\b(?:secret|api[_-]?key)\b\s*[:=]?\s*["']?([A-Za-z0-9_+/=-]{6,})/gi, 1],
   ['TOKEN', /\bBearer\s+([A-Za-z0-9_~+/.=-]{8,})/gi, 1],
   ['TOKEN', /\b(?:token|password|passwd|authorization)\s*[:=]\s*["']?([^\s"']{8,})/gi, 1],
   ['EMAIL', /(?<![\w.+%-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?<![.])(?![\w-])/g],

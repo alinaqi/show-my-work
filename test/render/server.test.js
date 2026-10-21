@@ -1,6 +1,6 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 
@@ -121,6 +121,20 @@ describe('serveArtifacts', () => {
       }
     } finally {
       rmSync(rawDir, { recursive: true, force: true });
+    }
+  });
+
+  test('never serves symlinks, even inside the artifacts dir', async () => {
+    const secretFile = join(dirname(dir), 'real-secret.txt');
+    writeFileSync(secretFile, 'outside content');
+    const link = join(dir, 'leak.txt');
+    symlinkSync(secretFile, link);
+    try {
+      const res = await get('/leak.txt');
+      assert.equal(res.status, 403, 'symlink must not be served');
+    } finally {
+      rmSync(link, { force: true });
+      rmSync(secretFile, { force: true });
     }
   });
 

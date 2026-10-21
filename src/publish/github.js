@@ -7,6 +7,9 @@ import { redactText } from '../redact/text-pii.js';
 
 export const PROOF_MARKER = '<!-- show-my-work:proof v1 -->';
 
+// Each side must be a real GitHub name: 1+ chars of [A-Za-z0-9._-], no leading
+// dot or hyphen, no double dot (blocks "a/..", "a/../b", ".", "..").
+const REPO_PART = /^(?!\.)(?!.*\.\.)(?!.*--)(?!-)[A-Za-z0-9._-]+$/;
 const REPO_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const BARE_URL_REGEX = /(?<![(\[])https?:\/\/[^\s)<>"]+/g;
 
@@ -14,7 +17,12 @@ const BARE_URL_REGEX = /(?<![(\[])https?:\/\/[^\s)<>"]+/g;
  * Validate owner/repo string format.
  */
 function validateRepo(repo) {
-  if (typeof repo !== 'string' || !REPO_REGEX.test(repo.trim())) {
+  const trimmed = typeof repo === 'string' ? repo.trim() : repo;
+  if (
+    typeof trimmed !== 'string'
+    || !REPO_REGEX.test(trimmed)
+    || !trimmed.split('/').every((part) => REPO_PART.test(part))
+  ) {
     throw new TypeError(`Invalid repo format "${repo}". Expected "owner/repo".`);
   }
   return repo.trim();

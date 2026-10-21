@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, lstat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 
 const MIME = {
@@ -58,12 +58,24 @@ export function serveArtifacts({ dir, port = 0, host = '127.0.0.1' } = {}) {
 
         // Path traversal guard: the resolved path must stay strictly inside
         // dir (separator-aware prefix check blocks sibling directories like
-        // /proofx/ or /proof-evil/ when serving /proof).
+        // /proofx/ or /proof-evil/ when serving /proof). Symlinks are rejected
+        // outright — a link inside the dir could point anywhere on disk.
         const dirRoot = normalize(dir);
         const resolved = normalize(join(dir, rel));
         if (resolved !== dirRoot && !resolved.startsWith(dirRoot + sep)) {
           res.writeHead(403, { 'content-type': 'text/plain' });
           res.end('forbidden');
+          return;
+        }
+        let stat = null;
+        try {
+          stat = await lstat(resolved);
+        } catch {
+          stat = null; // missing file: handled below (index placeholder or 404)
+        }
+        if (stat?.isSymbolicLink()) {
+          res.writeHead(403, { 'content-type': 'text/plain' });
+          res.end('forbidden: symlinks are never served');
           return;
         }
 

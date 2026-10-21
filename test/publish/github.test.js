@@ -27,16 +27,22 @@ import {
 // ---------------------------------------------------------------------------
 
 const FAKE_BIN = mkdtempSync(join(tmpdir(), 'smw-gh-bin-'));
+// The fake must be CommonJS. Node resolves shebang scripts via realpath and
+// the nearest package.json "type" field — under this repo that is
+// "type": "module", which would break `require()` in the fake. An extension-
+// less launcher that requires an explicit .cjs file is immune to that.
 const GH_SCRIPT = join(FAKE_BIN, 'gh');
+const GH_IMPL = join(FAKE_BIN, 'gh-impl.cjs');
 const RESPONSES_FILE = join(FAKE_BIN, 'responses.json');
 
 // Reusable fake `gh` executable on PATH
 function setupFakeGh(responses) {
   writeFileSync(RESPONSES_FILE, JSON.stringify(responses));
+  // Implementation in .cjs so `require` always works; the extensionless
+  // `gh` on PATH just loads it.
   writeFileSync(
-    GH_SCRIPT,
-    `#!/usr/bin/env node
-const fs = require('node:fs');
+    GH_IMPL,
+    `const fs = require('node:fs');
 const logFile = process.env.SMW_GH_LOG;
 const rawStdin = fs.readFileSync(0, 'utf8');
 const argv = process.argv.slice(2);
@@ -70,6 +76,7 @@ if (match.stdout != null) process.stdout.write(match.stdout);
 process.exit(match.code ?? 0);
 `,
   );
+  writeFileSync(GH_SCRIPT, `#!/usr/bin/env node\nimport(${JSON.stringify(GH_IMPL)});\n`);
   chmodSync(GH_SCRIPT, 0o755);
 }
 
@@ -151,6 +158,14 @@ describe('mocked gh: createGithubIssueComment', () => {
       createGithubIssueComment({ repo: 'invalid', issue: 1, body: 'hi', env: baseEnv }),
       /repo/,
     );
+    // Repo strings that could escape the repo scope in a URL path.
+    for (const bad of ['a/..', 'a/../b', '..', './x', '-lead/x', 'a/-lead', 'a//b', 'a/', '/b']) {
+      await assert.rejects(
+        createGithubIssueComment({ repo: bad, issue: 1, body: 'hi', env: baseEnv }),
+        /Invalid repo format/,
+        `${bad} must be rejected`,
+      );
+    }
     await assert.rejects(
       createGithubIssueComment({ repo: 'org/repo', issue: 0, body: 'hi', env: baseEnv }),
       /issue/,

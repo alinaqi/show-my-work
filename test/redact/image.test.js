@@ -275,3 +275,93 @@ describe('text detector ground truth used by the image pipeline', () => {
     expect(findPii(`key ${PII_TOKEN}`)[0].type).toBe('KEY');
   });
 });
+
+describe('P-039 hardening: line-aware windows, complete mapping, fallbacks', () => {
+  it('keeps OCR windows within a single line', () => {
+    const words = [
+      { text: '4111', bbox: { x0: 0, y0: 0, x1: 40, y1: 20 }, line: 1 },
+      { text: '1111', bbox: { x0: 0, y0: 30, x1: 40, y1: 50 }, line: 2 },
+      { text: '1111', bbox: { x0: 0, y0: 60, x1: 40, y1: 80 }, line: 3 },
+      { text: '1111', bbox: { x0: 0, y0: 90, x1: 40, y1: 110 }, line: 4 },
+    ];
+    // Joining these across lines would look like a card number; line-aware
+    // windows must not manufacture that false positive.
+    expect(findPiiInWords(words)).toEqual([]);
+  });
+
+  it('still joins a PII window that stays on one OCR line', () => {
+    const words = [
+      { text: '+1', bbox: { x0: 0, y0: 0, x1: 30, y1: 20 }, line: 1 },
+      { text: '555', bbox: { x0: 40, y0: 0, x1: 80, y1: 20 }, line: 1 },
+      { text: '123', bbox: { x0: 90, y0: 0, x1: 130, y1: 20 }, line: 1 },
+      { text: '4567', bbox: { x0: 140, y0: 0, x1: 190, y1: 20 }, line: 1 },
+    ];
+    const hits = findPiiInWords(words);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].type).toBe('PHONE');
+    expect(hits[0].bbox.x0).toBe(0);
+    expect(hits[0].bbox.x1).toBe(190);
+  });
+
+  it('maps every PII hit in a line, even when a longer hit follows a shorter one', () => {
+    const words = [
+      { text: 'password:', bbox: { x0: 0, y0: 0, x1: 90, y1: 20 }, line: 1 },
+      { text: 'abcd1234', bbox: { x0: 100, y0: 0, x1: 180, y1: 20 }, line: 1 },
+      { text: PII_EMAIL, bbox: { x0: 190, y0: 0, x1: 360, y1: 20 }, line: 1 },
+    ];
+    const hits = findPiiInWords(words);
+    const types = hits.map((h) => h.type).sort();
+    expect(types).toEqual(['EMAIL', 'TOKEN']);
+    expect(hits.find((h) => h.type === 'TOKEN').bbox.x0).toBe(100);
+    expect(hits.find((h) => h.type === 'TOKEN').bbox.x1).toBe(180);
+  });
+
+  it('extends the token box over a split tail word', () => {
+    const words = [
+      { text: 'ghp_AbCdEfGhIjKlMnOpQrStUvWxYz12345', bbox: { x0: 0, y0: 0, x1: 280, y1: 20 }, line: 1 },
+      { text: '67890.', bbox: { x0: 285, y0: 0, x1: 340, y1: 20 }, line: 1 },
+    ];
+    const hits = findPiiInWords(words);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].type).toBe('KEY');
+    expect(hits[0].text).toBe('ghp_AbCdEfGhIjKlMnOpQrStUvWxYz1234567890');
+    expect(hits[0].bbox.x1).toBe(340);
+  });
+
+  it('extends a split key box over a letter-only tail', () => {
+    const words = [
+      { text: 'AKIAIOSFODNN7', bbox: { x0: 0, y0: 0, x1: 130, y1: 20 }, line: 1 },
+      { text: 'EXAMPLE', bbox: { x0: 140, y0: 0, x1: 210, y1: 20 }, line: 1 },
+    ];
+    const hits = findPiiInWords(words);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].type).toBe('KEY');
+    expect(hits[0].text).toBe('AKIAIOSFODNN7EXAMPLE');
+    expect(hits[0].bbox.x1).toBe(210);
+  });
+
+  it('falls back to entropy for high-entropy mixed-class tokens', () => {
+    const words = [{ text: 'AbCdEf1234567890AbCdEf', bbox: { x0: 0, y0: 0, x1: 220, y1: 20 }, line: 1 }];
+    const hits = findPiiInWords(words);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].type).toBe('TOKEN');
+    expect(hits[0].text).toBe('AbCdEf1234567890AbCdEf');
+  });
+
+  it('does not entropy-flag prose or its own redaction labels', () => {
+    expect(findPiiInWords([{ text: 'notasecretatalljustwords', bbox: { x0: 0, y0: 0, x1: 240, y1: 20 }, line: 1 }])).toEqual([]);
+    expect(findPiiInWords([{ text: 'REDACTED:EMAIL', bbox: { x0: 0, y0: 0, x1: 140, y1: 20 }, line: 1 }])).toEqual([]);
+  });
+
+  it('falls back to env-style labels for values the strict rules miss', () => {
+    const words = [{ text: 'API_KEY=abcd1234', bbox: { x0: 0, y0: 0, x1: 170, y1: 20 }, line: 1 }];
+    const hits = findPiiInWords(words);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].type).toBe('KEY');
+    expect(hits[0].text).toBe('abcd1234');
+  });
+
+  it('does not label-fallback ordinary prose', () => {
+    expect(findPiiInWords([{ text: 'token of appreciation', bbox: { x0: 0, y0: 0, x1: 170, y1: 20 }, line: 1 }])).toEqual([]);
+  });
+});

@@ -36,14 +36,42 @@ const workDir = mkdtempSync(join(tmpdir(), 'smw-e2e-'));
 const outDir = join(workDir, 'proof');
 const fixture = join(workDir, 'fixture.html');
 
+// Realistic fixture: an env-style secret block (the way a .env or CI
+// settings page would show it) plus a table of contact/service rows. Every
+// planted value below must be redacted from the sanitized artifact.
+const STRIPE_LIVE_KEY = ['sk_live_', '4eC39HqLyjWDarjtT1zdp7dc'].join('');
+const PLANTED_SECRETS = [
+  'jane.doe@example.com',
+  'billing@example.com',
+  'ghp_AbCdEfGhIjKlMnOpQrStUvWxYz1234567890',
+  'wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY',
+  'hunter22secure',
+  ['sk_live_', '4eC39HqLyjWDarjtT1zdp7dc'].join(''),
+  '10.0.42.7',
+  '10.0.42.8',
+];
+const PLANTED_FRAGMENTS = ['jane.doe', 'ghp_', 'wJalr', 'hunter22', 'sk_live', '10.0.42'];
+
 writeFileSync(
   fixture,
   `<!doctype html><html><head><meta charset="utf-8"><title>e2e fixture</title></head>
 <body style="font-family:sans-serif;padding:40px;background:#fff">
-  <h1>Payment settings</h1>
-  <p>Billing contact: jane.doe@example.com</p>
-  <p>API key: ghp_AbCdEfGhIjKlMnOpQrStUvWxYz1234567890</p>
-  <p>Server: 10.0.42.7</p>
+  <h1>Production deployment settings</h1>
+
+  <h2>Environment</h2>
+  <pre style="font-family:ui-monospace,monospace;font-size:16px">AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY
+GITHUB_TOKEN=ghp_AbCdEfGhIjKlMnOpQrStUvWxYz1234567890
+DATABASE_PASSWORD=hunter22secure
+STRIPE_API_KEY=${STRIPE_LIVE_KEY}</pre>
+
+  <h2>Team contacts</h2>
+  <table border="1" cellspacing="0" cellpadding="8">
+    <thead><tr><th>Contact</th><th>Email</th><th>Server</th></tr></thead>
+    <tbody>
+      <tr><td>Billing</td><td>jane.doe@example.com</td><td>10.0.42.7</td></tr>
+      <tr><td>Support</td><td>billing@example.com</td><td>10.0.42.8</td></tr>
+    </tbody>
+  </table>
 </body></html>`,
 );
 
@@ -64,7 +92,7 @@ try {
   step('report written', existsSync(join(outDir, 'index.html')));
   step('raw capture removed', !existsSync(join(outDir, '.raw', 'settings.png')));
   const redactedCount = Number((shotOut.match(/redacted:\s+(\d+)/) || [])[1] ?? 0);
-  step('PII regions redacted', redactedCount >= 3, `${redactedCount} region(s)`);
+  step('PII regions redacted', redactedCount >= PLANTED_SECRETS.length, `${redactedCount} region(s)`);
 
   const png = readFileSync(artifact);
   step('artifact is a PNG', png.subarray(0, 8).toString('hex') === '89504e470d0a1a0a');
@@ -74,11 +102,17 @@ try {
   const { createOcrEngine, findPiiInWords } = await import('../src/redact/ocr.js');
   const engine = await createOcrEngine();
   if (engine.available) {
-    const { words } = await engine.recognize(png);
+    const { words, text } = await engine.recognize(png);
     const hits = findPiiInWords(words);
+    const leaked = PLANTED_SECRETS.filter((s) => text.includes(s));
+    const leakedFragments = PLANTED_FRAGMENTS.filter((s) => text.includes(s));
     step('no PII remains in the sanitized artifact', hits.length === 0, hits.map((h) => h.type).join(',') || 'clean');
+    step('planted env/table secrets absent from sanitized OCR text', leaked.length === 0, leaked.join(', ') || 'clean');
+    step('planted secret fragments absent from sanitized OCR text', leakedFragments.length === 0, leakedFragments.join(', ') || 'clean');
   } else {
     step('no PII remains in the sanitized artifact (skipped: no OCR)', true);
+    step('planted env/table secrets absent from sanitized OCR text (skipped: no OCR)', true);
+    step('planted secret fragments absent from sanitized OCR text (skipped: no OCR)', true);
   }
 
   // --- 3. publish (markdown only, no GitHub) -------------------------------

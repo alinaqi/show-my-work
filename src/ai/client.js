@@ -86,29 +86,17 @@ export class AiTimeoutError extends AiClientError {
 // Redaction
 // ---------------------------------------------------------------------------
 
-// Placeholders intentionally match src/redact/text-pii.js (P-003):
-// [REDACTED:KEY], [REDACTED:TOKEN], [REDACTED:EMAIL], [REDACTED:IP].
-const REDACTION_RULES = [
-  [/-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z ]+ )?PRIVATE KEY-----/g, '[REDACTED:KEY]'],
-  [/(?<![\w-])(?:AKIA|ASIA)[A-Z0-9]{16}(?![\w-])/g, '[REDACTED:KEY]'],
-  [/(?<![\w-])sk-(?:[A-Za-z0-9_-]{20,})(?![\w-])/g, '[REDACTED:KEY]'],
-  [/(?<![\w-])gh[opusr]_[A-Za-z0-9_]{30,}(?![\w-])/g, '[REDACTED:KEY]'],
-  [/(?<![\w-])github_pat_[A-Za-z0-9_]{30,}(?![\w-])/g, '[REDACTED:KEY]'],
-  [/(?<![\w-])xox[baprs]-[A-Za-z0-9-]{24,}(?![\w-])/g, '[REDACTED:KEY]'],
-  [/(?<![\w-])AIza[0-9A-Za-z_-]{30,}(?![\w-])/g, '[REDACTED:KEY]'],
-  [/\bBearer\s+[A-Za-z0-9_~+/.=-]{8,}/gi, '[REDACTED:TOKEN]'],
-  [/(?<![\w.-])eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![\w.-])/g, '[REDACTED:TOKEN]'],
-  // Contextual: mask the value after a secret-ish label. Keeps P-003 parity
-  // for prompt content like "password: hunter2secret" or "api_key: abcd...".
-  [/\b(?:api[_-]?key|secret|token|password|passwd|authorization|client[_-]?secret)\b\s*[:=]\s*["']?[^\s"',]{8,}/gi, '[REDACTED:TOKEN]'],
-  [/(?<![\w.%-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?<![.])(?![\w-])/g, '[REDACTED:EMAIL]'],
-  [/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g, '[REDACTED:IP]'],
-];
+// The canonical PII rules live in src/redact/text-pii.js (single source of
+// truth: cards, IBAN, UK/DE phones, SCREAMING_SNAKE env labels, entropy-aware
+// token detection). The client only adds its own guarantee on top: the
+// ACTIVE API key is masked verbatim first, whatever it looks like.
+import { redactText } from '../redact/text-pii.js';
 
 /**
- * Redact obvious secrets and PII from free text.
- * `extraSecrets` are masked verbatim first (>= 4 chars, to avoid mangling
- * ordinary prose), then the pattern rules run.
+ * Redact PII and secrets from free text using the canonical detector, then
+ * mask any caller-provided secrets verbatim (>= 4 chars, to avoid mangling
+ * ordinary prose). The verbatim pass runs first so even a non-matching key
+ * shape can never survive into logs.
  */
 export function redactSecrets(text, extraSecrets = []) {
   if (typeof text !== 'string' || text === '') return text;
@@ -118,10 +106,7 @@ export function redactSecrets(text, extraSecrets = []) {
       output = output.split(secret).join('[REDACTED:KEY]');
     }
   }
-  for (const [pattern, replacement] of REDACTION_RULES) {
-    output = output.replace(pattern, replacement);
-  }
-  return output;
+  return redactText(output);
 }
 
 const AUTH_HEADER_NAMES = new Set(['authorization', 'proxy-authorization', 'x-api-key', 'api-key', 'cookie']);
