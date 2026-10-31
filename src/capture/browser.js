@@ -8,8 +8,8 @@
 // Design rules:
 //   * Only http(s) URLs and existing local files (served as file: URLs) are
 //     accepted — no about:, chrome: or javascript: targets.
-//   * The browser profile lives under $SMW_SCRATCH_DIR (or the OS tmpdir)
-//     and is always cleaned up after the capture.
+//   * The browser profile lives under $SMW_SCRATCH_DIR / $PALGU_SCRATCH_DIR
+//     (or the OS tmpdir) and is always cleaned up after the capture.
 //   * Nothing is uploaded anywhere: artifacts are written to local disk only.
 //
 // Acceptance criteria (test/capture.test.js):
@@ -19,9 +19,23 @@
 
 import { existsSync } from 'node:fs';
 import { copyFile, mkdtemp, mkdir, rm, stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+/**
+ * Resolve playwright-core relative to THIS package, not the caller's CWD.
+ *
+ * A bare specifier resolves against the importing module's own location —
+ * but when the bin is npm-linked and run from an unrelated directory, the
+ * module graph is entered through src/index.js and Node still walks up from
+ * the real file location, which can miss a worktree-local node_modules.
+ * createRequire anchored here always lands in the package that declares the
+ * dependency.
+ */
+const requireFromHere = createRequire(import.meta.url);
+const loadPlaywright = () => requireFromHere('playwright-core');
 
 export class CaptureError extends Error {
   constructor(message, { code = 'CAPTURE_ERROR', cause } = {}) {
@@ -50,7 +64,7 @@ const CHROME_CANDIDATES = [
  * @returns {Promise<string>} path to a browser executable
  */
 export async function findChrome() {
-  const pw = await import('playwright-core');
+  const pw = loadPlaywright();
   try {
     const exe = pw.chromium.executablePath();
     if (exe && existsSync(exe)) return exe;
@@ -110,7 +124,7 @@ async function prepareFfmpeg() {
   ffmpegPrepared = true;
   if (process.env.PLAYWRIGHT_BROWSERS_PATH) return;
 
-  const pw = await import('playwright-core');
+  const pw = loadPlaywright();
   let expected; // (kept simple: revision discovery happens in prepareFfmpeg)
   try {
     const probe = pw.chromium.executablePath(); // no-op probe for registry availability
@@ -118,11 +132,8 @@ async function prepareFfmpeg() {
   } catch {}
   // Registry revision comes from browsers.json; read it from the package.
   const { readFile } = await import('node:fs/promises');
-  const { createRequire } = await import('node:module');
   const { dirname, join: joinPath } = await import('node:path');
-  const { fileURLToPath } = await import('node:url');
-  const require = createRequire(import.meta.url);
-  const pkgRoot = dirname(require.resolve('playwright-core/package.json'));
+  const pkgRoot = dirname(requireFromHere.resolve('playwright-core/package.json'));
   let revision;
   try {
     const browsers = JSON.parse(await readFile(joinPath(pkgRoot, 'browsers.json'), 'utf8'));
@@ -132,7 +143,7 @@ async function prepareFfmpeg() {
   }
   if (!revision) return; // cannot help; playwright will surface its own error
 
-  const scratch = process.env.SMW_SCRATCH_DIR;
+  const scratch = process.env.SMW_SCRATCH_DIR || process.env.PALGU_SCRATCH_DIR;
   if (!scratch) return;
   const registryDir = joinPath(scratch, 'pw-browsers');
   const ffmpegDir = joinPath(registryDir, `ffmpeg-${revision}`);
@@ -162,14 +173,15 @@ async function prepareFfmpeg() {
 
 /**
  * Launch a persistent headless context whose profile lives under
- * $SMW_SCRATCH_DIR (falling back to the OS tmpdir). The profile dir is a
- * throwaway: it is removed afterwards unless the caller supplied it.
+ * $SMW_SCRATCH_DIR / $PALGU_SCRATCH_DIR (falling back to the OS tmpdir). The
+ * profile dir is a throwaway: it is removed afterwards unless the caller
+ * supplied it.
  */
 async function launchContext({ viewport, timeoutMs, userDataDir, video } = {}) {
-  const pw = await import('playwright-core');
+  const pw = loadPlaywright();
   if (video) await prepareFfmpeg();
   const executablePath = await findChrome();
-  const base = process.env.SMW_SCRATCH_DIR || tmpdir();
+  const base = process.env.SMW_SCRATCH_DIR || process.env.PALGU_SCRATCH_DIR || tmpdir();
   const dir = userDataDir ?? (await mkdtemp(join(base, 'chrome-smw-')));
   // Sandbox-safe flags: mock keychain avoids macOS keychain prompts.
   // --no-sandbox is opt-in ONLY: it weakens Chrome's isolation, so it is
