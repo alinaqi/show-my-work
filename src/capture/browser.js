@@ -8,8 +8,8 @@
 // Design rules:
 //   * Only http(s) URLs and existing local files (served as file: URLs) are
 //     accepted — no about:, chrome: or javascript: targets.
-//   * The browser profile lives under $SMW_SCRATCH_DIR / $PALGU_SCRATCH_DIR
-//     (or the OS tmpdir) and is always cleaned up after the capture.
+//   * The browser profile lives under $SMW_SCRATCH_DIR (or the OS tmpdir)
+//     and is always cleaned up after the capture.
 //   * Nothing is uploaded anywhere: artifacts are written to local disk only.
 //
 // Acceptance criteria (test/capture.test.js):
@@ -143,7 +143,7 @@ async function prepareFfmpeg() {
   }
   if (!revision) return; // cannot help; playwright will surface its own error
 
-  const scratch = process.env.SMW_SCRATCH_DIR || process.env.PALGU_SCRATCH_DIR;
+  const scratch = process.env.SMW_SCRATCH_DIR;
   if (!scratch) return;
   const registryDir = joinPath(scratch, 'pw-browsers');
   const ffmpegDir = joinPath(registryDir, `ffmpeg-${revision}`);
@@ -173,7 +173,7 @@ async function prepareFfmpeg() {
 
 /**
  * Launch a persistent headless context whose profile lives under
- * $SMW_SCRATCH_DIR / $PALGU_SCRATCH_DIR (falling back to the OS tmpdir). The
+ * $SMW_SCRATCH_DIR (falling back to the OS tmpdir). The
  * profile dir is a throwaway: it is removed afterwards unless the caller
  * supplied it.
  */
@@ -181,7 +181,7 @@ async function launchContext({ viewport, timeoutMs, userDataDir, video } = {}) {
   const pw = loadPlaywright();
   if (video) await prepareFfmpeg();
   const executablePath = await findChrome();
-  const base = process.env.SMW_SCRATCH_DIR || process.env.PALGU_SCRATCH_DIR || tmpdir();
+  const base = process.env.SMW_SCRATCH_DIR || tmpdir();
   const dir = userDataDir ?? (await mkdtemp(join(base, 'chrome-smw-')));
   // Sandbox-safe flags: mock keychain avoids macOS keychain prompts.
   // --no-sandbox is opt-in ONLY: it weakens Chrome's isolation, so it is
